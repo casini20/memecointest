@@ -227,6 +227,13 @@ dialog select{display:block;width:100%;margin-top:6px;background:var(--bg)}
 .trd .rtl{max-height:none}
 @media(max-width:960px){.trd .rtl{min-height:0;max-height:440px}}
 @media(max-width:640px){.pfw{height:230px;margin-left:14px;margin-right:14px}.pfh,.pfx{padding-left:14px;padding-right:14px}.pfg>div{padding:12px 14px}.pfg b{font-size:18px}.pfc,.pfc .seg{width:100%}.perf .seg button{padding:7px 4px}}
+/* wallet */
+#wbtn.on{border-color:var(--up);background:transparent;color:var(--tx)}#wbtn.on:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--up)}#wbtn.on svg{display:none}
+.wl{display:flex;flex-direction:column;gap:8px;margin-top:16px}.wl button,.wl a{display:flex;justify-content:center;align-items:center;height:44px;border:1px solid var(--ln2);border-radius:10px;color:var(--tx);text-decoration:none;font-weight:500}.wl a:hover{border-color:var(--tx)}
+.wad{font:400 12px "IBM Plex Mono",monospace;word-break:break-all;border:1px solid var(--ln2);border-radius:10px;padding:10px 12px;margin:12px 0}
+.wbal{font-weight:300;font-size:36px;display:block;margin-top:4px}
+.dact a{margin-right:auto;align-self:center;color:var(--tx);font-size:13px}
+@media(max-width:640px){.ct #wbtn.on span{display:inline}}
 </style>
 </head>
 <body>
@@ -234,7 +241,7 @@ dialog select{display:block;width:100%;margin-top:6px;background:var(--bg)}
   <h1>Agent Sandbox</h1>
   <div class="sub"><span class="lv" id="lv"></span><span id="st">running</span><span class="mono" id="clk">00:00:00</span></div>
   <span class="sp"></span><span class="chip" id="chip">READY</span><em class="bd">paper · simulated</em>
-  <div class="ct"><button id="run" class="ib p"></button><button id="awbtn" class="ib" title="Away run"></button><div class="sel"><span class="av" id="av">M</span><select id="acc" aria-label="Account"></select><svg class="cv" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></div><span class="sp"></span><button id="nacc" class="ib" title="New account"></button><button id="rst" class="ib" title="Reset this account"></button><button id="dacc" class="ib dg-del" title="Delete this account"></button></div>
+  <div class="ct"><button id="run" class="ib p"></button><button id="awbtn" class="ib" title="Away run"></button><button id="wbtn" class="ib" title="Wallet"></button><div class="sel"><span class="av" id="av">M</span><select id="acc" aria-label="Account"></select><svg class="cv" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></div><span class="sp"></span><button id="nacc" class="ib" title="New account"></button><button id="rst" class="ib" title="Reset this account"></button><button id="dacc" class="ib dg-del" title="Delete this account"></button></div>
 </header>
 <main>
 <section class="sec sbx" id="sbx" aria-label="Agent sandbox">
@@ -272,7 +279,7 @@ dialog select{display:block;width:100%;margin-top:6px;background:var(--bg)}
 </section>
 </div>
 </main>
-<p class="note">Everything here is simulated: tokens, prices and rugs are randomly generated, with a fee on each side. It does not connect to any wallet or exchange, and results here say nothing about real markets.</p>
+<p class="note">Everything here is simulated: tokens, prices and rugs are randomly generated, with a fee on each side. It does not connect to any exchange, a connected wallet is view only, and results here say nothing about real markets.</p>
 <dialog id="dlg"><div id="dlgb"></div></dialog>
 <script>
 window.addEventListener('error',e=>{const v=document.getElementById('vd');if(v)v.textContent='script error: '+e.message});window.addEventListener('unhandledrejection',e=>{const v=document.getElementById('vd');if(v)v.textContent='request error: '+(e.reason&&e.reason.message)});
@@ -724,6 +731,43 @@ async function finishAway(){const A=acc(),a=A&&A.away;if(!a||awayBusy||LIVE)retu
  g('awo').onclick=closePanel}
 document.addEventListener('visibilitychange',()=>{if(!ACC||!acc().away||acc().away.remote)return;if(document.hidden)awayHidden=Date.now();else if(awayHidden&&Date.now()-awayHidden>=COIN_S*1000)finishAway()});
 g('awbtn').innerHTML='<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg><span>Away run</span>';g('awbtn').onclick=openAway;
+/* ---- wallet: view only. The page reads the public address, never asks to sign or send ---- */
+const WALLET=(()=>{
+const WK='agentdesk:wallet',ADDR=/^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const LIST=[['phantom','Phantom',()=>window.phantom&&window.phantom.solana&&window.phantom.solana.isPhantom?window.phantom.solana:null],
+ ['solflare','Solflare',()=>window.solflare&&window.solflare.isSolflare?window.solflare:null],
+ ['backpack','Backpack',()=>window.backpack&&window.backpack.isBackpack?window.backpack:null]];
+let cur=null,addr='',sol=null,balErr=false,msg='',pending=false;const hooked=new Set();
+const store=v=>{try{v?localStorage.setItem(WK,v):localStorage.removeItem(WK)}catch(e){}};
+const short=()=>addr.slice(0,4)+'…'+addr.slice(-4);
+const key=r=>{const k=(r&&r.publicKey)||(cur&&cur.p.publicKey),s=k?String(k):'';return ADDR.test(s)?s:''};
+function button(){const b=g('wbtn');b.classList.toggle('on',!!addr);b.title=addr?cur.name+' connected':'Connect wallet';b.setAttribute('aria-label',b.title);
+ b.innerHTML='<svg viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h11v4M4 7v10a2 2 0 0 0 2 2h14V9H6a2 2 0 0 1-2-2zM16 14h.01"/></svg><span>'+(addr?short():'Connect wallet')+'</span>'}
+const shown=()=>g('dlg').open&&!!g('wdl');
+async function balance(){const a=addr;if(!a)return;try{const r=await jf('/api/balance?a='+a),j=await r.json();if(a!==addr)return;if(!r.ok||typeof j.sol!=='number')throw 0;sol=j.sol;balErr=false}catch(e){if(a!==addr)return;balErr=true}if(shown())paint()}
+function set(a){addr=a;sol=null;balErr=false;if(!a)cur=null;button();if(shown())paint();if(a)balance()}
+function hook(w,p){if(hooked.has(p)||!p.on)return;hooked.add(p);
+ p.on('disconnect',()=>{if(cur&&cur.p===p){store('');set('')}});
+ p.on('accountChanged',k=>{if(!cur||cur.p!==p)return;const s=k?String(k):'';if(ADDR.test(s))set(s);else{store('');set('')}})}
+async function connect(id,silent){const w=LIST.find(x=>x[0]===id),p=w&&w[2]();if(!p||pending)return;pending=true;msg='';
+ try{const r=await p.connect(silent?{onlyIfTrusted:true}:undefined);cur={id,name:w[1],p};const a=key(r);if(!a)throw new Error('no address');hook(w,p);store(id);set(a)}
+ catch(e){cur=null;if(!silent){msg=e&&e.code===4001?'Request cancelled in the wallet.':'Could not connect. Unlock '+w[1]+' and try again.';if(shown())paint()}}
+ finally{pending=false}}
+function paint(){const el=g('dlgb');
+ if(addr){el.innerHTML=`<div id="wdl"><h3>${cur.name} connected</h3><div class="wad">${addr}</div><span class="lbl">SOL balance</span><b class="wbal">${sol!=null?sol.toLocaleString('en-US',{maximumFractionDigits:4})+' SOL':balErr?'unavailable':'loading…'}</b><p class="mu">View only. Trades stay paper trades and this money is never touched.</p><div class="dact"><a href="https://solscan.io/account/${addr}" target="_blank" rel="noopener">Solscan ↗</a><button id="wcp">Copy address</button><button id="wdc">Disconnect</button><button id="wx" class="p">Done</button></div></div>`;
+  g('wcp').onclick=()=>{const b=g('wcp');(navigator.clipboard?navigator.clipboard.writeText(addr):Promise.reject()).then(()=>{b.textContent='Copied'},()=>{b.textContent='Select it above'})};
+  g('wdc').onclick=()=>{const p=cur.p;store('');set('');try{Promise.resolve(p.disconnect()).catch(()=>{})}catch(e){}}}
+ else{const found=LIST.filter(w=>w[2]()),local=['localhost','127.0.0.1'].includes(location.hostname),secure=location.protocol==='https:'||local,here=encodeURIComponent(location.href),from=encodeURIComponent(location.origin);
+  const help=!secure?'<p class="dn">Wallets do not work on this address. Open the dashboard over https:// (for example your Vercel link) or on localhost.</p>':found.length?'':'<p class="mu">No wallet found in this browser. Install the extension and reload, or on a phone open this page inside the Phantom app.</p>';
+  el.innerHTML=`<div id="wdl"><h3>Connect wallet</h3><p class="mu">The dashboard only reads your address and balance. It never asks for your recovery phrase or private key, and never asks you to sign a transaction.</p>${help}${msg?`<p class="dn">${msg}</p>`:''}<div class="wl">${found.map(w=>`<button data-w="${w[0]}">${w[1]}</button>`).join('')}${secure&&!found.length?`<a href="https://phantom.com/download" target="_blank" rel="noopener">Get Phantom ↗</a><a href="https://phantom.com/ul/browse/${here}?ref=${from}">Open in the Phantom app</a>`:''}</div><div class="dact"><button id="wx">Close</button></div></div>`;
+  el.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{b.textContent='Check your wallet…';connect(b.dataset.w)})}
+ g('wx').onclick=()=>{const d=g('dlg');d.close?d.close():d.removeAttribute('open')}}
+g('wbtn').onclick=()=>{msg='';paint();const d=g('dlg');d.showModal?d.showModal():d.setAttribute('open','');if(addr)balance()};
+button();
+/* reconnect without a popup if Phantom already trusts this page */
+const again=()=>{let id='';try{id=localStorage.getItem(WK)}catch(e){}if(id==='phantom'&&!addr)connect(id,true)};
+document.readyState==='complete'?again():addEventListener('load',again);
+return{connect}})();
 /* ---- live away run: a runner on a server trades while the browser is closed ---- */
 const RK='agentdesk:runner';
 const rcfg=()=>{try{return JSON.parse(localStorage.getItem(RK))||{}}catch(e){return{}}};
@@ -746,7 +790,7 @@ function showLive(){const a=acc().away;if(!a)return;clearInterval(awayTimer);let
  panel(`<span class="lbl">Live away run · ${esc(acc().name)}</span><div id="lvb"><h2>Loading…</h2></div><div class="dact"><button class="ib" id="awx" hidden>Discard run</button><button class="ib p" id="awr">Stop and bring results back</button></div>`);
  const box=(l,v,c='')=>`<div><small>${l}</small><b class="${c}">${v}</b></div>`,tr=x=>x?esc(x.sym)+' '+sg(x.pnl):'–',cl=x=>x?(x.pnl>=0?'up':'dn'):'';
  const paint=s=>{const d=s.equity-s.startEquity,stale=s.active&&(!s.lastOk||s.now-s.lastOk>60000);
-  g('lvb').innerHTML=`<h2 class="${d>=0?'up':'dn'}">${sg(d)}</h2><p class="mu">${$(s.startEquity)} → ${$(s.equity)} · running ${span((s.stoppedAt||s.now)-s.t0)}${!s.active?' · stopped':s.now>=s.until?' · time limit reached, only managing open positions':' · you can close the browser'}</p>${stale?`<p class="dn">No live data for over a minute. ${esc(s.lastError||'')}</p>`:''}<div class="dg">${box('Coins checked',s.coins)}${box('Bought',s.bought)}${box('Closed · won / lost',(s.wins+s.losses)+' · <span class="up">'+s.wins+'</span> / <span class="dn">'+s.losses+'</span>')}${box('Still open',s.open.length?s.open.map(p=>esc(p.sym)+' <span class="'+(p.pct>=0?'up':'dn')+'">'+(p.pct>=0?'+':'')+p.pct.toFixed(1)+'%</span>').join('<br>'):'0')}${box('Best trade',tr(s.best),cl(s.best))}${box('Worst trade',tr(s.worst),cl(s.worst))}${box('Highest / lowest balance',$(s.hi,0)+' / '+$(s.lo,0))}${box('Stopped most',s.stopped?esc(s.stopped):'–')}</div><p class="mu">Paper trades only. No wallet is connected.</p>`};
+  g('lvb').innerHTML=`<h2 class="${d>=0?'up':'dn'}">${sg(d)}</h2><p class="mu">${$(s.startEquity)} → ${$(s.equity)} · running ${span((s.stoppedAt||s.now)-s.t0)}${!s.active?' · stopped':s.now>=s.until?' · time limit reached, only managing open positions':' · you can close the browser'}</p>${stale?`<p class="dn">No live data for over a minute. ${esc(s.lastError||'')}</p>`:''}<div class="dg">${box('Coins checked',s.coins)}${box('Bought',s.bought)}${box('Closed · won / lost',(s.wins+s.losses)+' · <span class="up">'+s.wins+'</span> / <span class="dn">'+s.losses+'</span>')}${box('Still open',s.open.length?s.open.map(p=>esc(p.sym)+' <span class="'+(p.pct>=0?'up':'dn')+'">'+(p.pct>=0?'+':'')+p.pct.toFixed(1)+'%</span>').join('<br>'):'0')}${box('Best trade',tr(s.best),cl(s.best))}${box('Worst trade',tr(s.worst),cl(s.worst))}${box('Highest / lowest balance',$(s.hi,0)+' / '+$(s.lo,0))}${box('Stopped most',s.stopped?esc(s.stopped):'–')}</div><p class="mu">Paper trades only. No wallet funds are used.</p>`};
  const load=async()=>{if(loading||!g('lvb'))return;loading=true;try{const s=await runner('/status');if(acc().away!==a)return;
    if(s.id!==a.id){g('lvb').innerHTML='<h2>Run not found</h2><p class="mu">The runner no longer has this run. Discard it to keep your account as it was before.</p>';g('awx').hidden=false;g('awr').hidden=true}else{last=s;g('awx').hidden=true;g('awr').hidden=false;paint(s)}}
   catch(e){if(acc().away!==a)return;if(!last)g('lvb').innerHTML=`<h2>Not connected</h2><p class="mu">${esc(e.message)} Retrying…</p>`;else{paint(last);g('lvb').insertAdjacentHTML('beforeend',`<p class="dn">${esc(e.message)} Showing the last update.</p>`)}g('awx').hidden=false}finally{loading=false}};
@@ -756,7 +800,7 @@ function showLive(){const a=acc().away;if(!a)return;clearInterval(awayTimer);let
  g('awx').onclick=()=>{if(g('awx').dataset.sure){clearInterval(awayTimer);runner('/stop',{id:a.id}).catch(()=>{});delete acc().away;save(true);closePanel()}else{g('awx').dataset.sure=1;g('awx').textContent='Confirm: lose this run'}};
  awayTimer=setInterval(load,5000);load()}
 initStore();reset();
-fetch('/api/pools').then(r=>r.json()).then(j=>{if(j&&Array.isArray(j.pools)){LIVE=true;document.querySelector('.bd').textContent='paper · LIVE market data';document.querySelector('.note').textContent='Live mode: new Solana pools from GeckoTerminal, prices from DexScreener, safety data from RugCheck. Trades are paper only and never touch a wallet. Smart money and sentiment are proxies (unique buyers and buy ratio).'}}).catch(()=>{}).finally(()=>{KEY=LIVE?'agentdesk:v1:live':'agentdesk:v1:sim';initStore();reset();loop();if(acc().away){acc().away.remote?showLive():finishAway()}else setTimeout(tick,300);if(LIVE)setInterval(fastPrices,1000)});
+fetch('/api/pools').then(r=>r.json()).then(j=>{if(j&&Array.isArray(j.pools)){LIVE=true;document.querySelector('.bd').textContent='paper · LIVE market data';document.querySelector('.note').textContent='Live mode: new Solana pools from GeckoTerminal, prices from DexScreener, safety data from RugCheck. Trades are paper only. A connected wallet is view only and its funds are never touched. Smart money and sentiment are proxies (unique buyers and buy ratio).'}}).catch(()=>{}).finally(()=>{KEY=LIVE?'agentdesk:v1:live':'agentdesk:v1:sim';initStore();reset();loop();if(acc().away){acc().away.remote?showLive():finishAway()}else setTimeout(tick,300);if(LIVE)setInterval(fastPrices,1000)});
 </script>
 </body>
 </html>

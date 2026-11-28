@@ -73,12 +73,18 @@ async function safety(mint){const r=await get(`${RC}/v1/tokens/${mint}/report`,3
   dng:risks.filter(x=>String(x.level).toLowerCase()==='danger').map(x=>String(x.name).slice(0,50)).slice(0,3),
   devAge:await devAge(r.creator),risks:risks.slice(0,6).map(x=>({n:String(x.name).slice(0,60),l:String(x.level).slice(0,12)}))}}
 
+/* api/balance.py */
+async function balance(a){const url=process.env.SOLANA_RPC_URL||'https://api.mainnet-beta.solana.com';
+ const r=await fetch(url,{method:'POST',signal:AbortSignal.timeout(7000),headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'getBalance',params:[a]})});
+ const v=((await r.json()).result||{}).value;if(typeof v!=='number')throw new Error('balance unavailable');return{sol:v/1e9}}
+
 /* answers the same /api routes as the Python files */
 module.exports=async function feeds(url){const u=new URL(url,'http://x'),q=u.searchParams,mint=q.get('mint')||'';
  const ok=body=>({status:200,body}),bad=(status,error)=>({status,body:{error}});
  try{
   if(u.pathname==='/api/fresh'||u.pathname==='/api/pools'){try{return ok({pools:await(u.pathname==='/api/pools'?pools():fresh())})}catch(e){return ok({pools:[],error:e.message})}}
   if(u.pathname==='/api/prices')return ok(await prices(String(q.get('a')||'').split(',').filter(a=>MINT.test(a)).slice(0,30)));
+  if(u.pathname==='/api/balance'){const a=q.get('a')||'';if(!MINT.test(a))return bad(400,'bad address');try{return ok(await balance(a))}catch(e){return bad(502,'balance unavailable')}}
   if(u.pathname==='/api/safety'||u.pathname==='/api/coin'){if(!MINT.test(mint))return bad(400,'bad mint');return ok(await(u.pathname==='/api/coin'?coin(mint):safety(mint)))}
   return bad(404,'Not found')}
  catch(e){return bad(502,e.message)}};

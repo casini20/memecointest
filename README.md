@@ -1,13 +1,16 @@
 # Agent Desk (paper trading, live Solana data)
 
-Static dashboard in `public/` plus three small serverless functions in `api/` (Python, standard library only, no API keys).
-Paper trading only: nothing here touches a wallet.
+Static dashboard in `public/` plus small serverless functions in `api/` (Python, standard library only, no API keys).
+Paper trading only: no wallet funds are ever used.
 
 ## Deploy
 1. Push this folder to a GitHub repo.
 2. On vercel.com choose **Add New, Project**, import the repo, set Framework Preset to **Other**, then Deploy.
 
 If the `/api` functions are unreachable (for example when you open `public/index.html` directly) the page falls back to the simulation.
+
+## Wallet
+**Connect wallet** (Phantom, Solflare or Backpack) shows your address and SOL balance. It is view only: the page never asks to sign or send anything. Wallets only work over `https://` or on `localhost`, so not on a plain `http://IP:PORT` runner address.
 
 ## Notes
 - Never put a wallet private key in this repo, in the page, or in Vercel env vars for a public site.
@@ -45,4 +48,4 @@ Change files on GitHub, pull them on Wispbyte, and restart. Keep `.env` and `run
 - The data logic in `feeds.js` mirrors the Python files in `api/`. If you change one, change the other.
 - Optional: add `SOLANA_RPC_URL=...` to `.env` to turn on dev wallet age.
 - A coin with incomplete RugCheck data is refused.
-- Paper trading only. No wallet is connected.
+- Paper trading only. The runner never uses a wallet.
