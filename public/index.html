@@ -92,11 +92,6 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;bac
 .pill{font:500 10px "IBM Plex Mono",monospace;letter-spacing:.12em;padding:3px 9px;border:1px solid var(--ln2);justify-self:start;text-transform:uppercase}
 .pill.out{background:var(--tx);color:var(--bg);border-color:var(--tx)}.pill.ls{color:var(--mu);border-style:dashed}
 .empty{border-top:1px solid var(--ln);padding:22px 0 0;color:var(--mu)}
-.res{display:flex;justify-content:space-between;align-items:baseline}.res b{font-weight:400;font-size:18px}
-.rb{position:relative;height:3px;background:var(--ln);margin:8px 0 14px}
-.rb i{position:absolute;left:0;top:0;bottom:0;background:var(--tx);transition:width .7s cubic-bezier(.3,.9,.3,1)}
-.rb u{position:absolute;left:50%;top:-5px;bottom:-5px;width:1px;background:var(--mu)}
-#ch{height:220px;margin-top:22px;color:var(--tx)}
 .rtl{max-height:620px;overflow:auto}
 .rt{display:grid;grid-template-columns:minmax(0,1fr) 90px 130px;gap:16px;align-items:center;padding:14px 0;border-top:1px solid var(--ln);cursor:pointer}
 .rt:hover,.row:hover{background:var(--sf2)}
@@ -161,7 +156,6 @@ input[type=range]::-webkit-slider-thumb{background:var(--ac)}input[type=range]::
 .pill{border-radius:99px}.pill.out{background:color-mix(in srgb,var(--up) 15%,transparent);color:var(--up);border-color:transparent}
 .pill.ls{background:color-mix(in srgb,var(--dn) 15%,transparent);color:var(--dn);border:1px solid transparent}
 .empty{padding:20px 10px 4px}
-.rb{border-radius:3px}.rb i{background:var(--up);border-radius:3px}#ch{color:var(--up)}#ch.neg{color:var(--dn)}
 .fu{animation:fu .8s}.fd{animation:fd .8s}@keyframes fu{from{background:color-mix(in srgb,var(--up) 16%,var(--sf))}}@keyframes fd{from{background:color-mix(in srgb,var(--dn) 16%,var(--sf))}}
 .dr{background:var(--sf)}.dg div{background:var(--sf)}.avc{border-radius:12px;background:var(--bg)}dialog{background:var(--sf);border-color:var(--ln2);border-radius:16px}
 .note{padding-top:6px}
@@ -186,7 +180,6 @@ input[type=range]::-webkit-slider-thumb{background:var(--ac)}input[type=range]::
 .opn .empty{height:100%;display:grid;place-items:center;text-align:center;border:0;padding:20px}
 .thead,.row{grid-template-columns:minmax(0,1.3fr) 56px minmax(0,1.5fr) 82px;gap:10px}.thead span:nth-child(3){text-align:right}
 .row small{font-size:12px}.row .pp{min-width:0;font-size:16px}
-#ch{height:250px}
 .trd{display:flex;flex-direction:column}.rtl{flex:1 1 0;min-height:300px}
 .rt{grid-template-columns:minmax(0,1fr) auto 100px}
 .fu{animation:fu .8s}.fd{animation:fd .8s}@keyframes fu{from{background:color-mix(in srgb,var(--up) 10%,transparent)}}@keyframes fd{from{background:color-mix(in srgb,var(--dn) 10%,transparent)}}
@@ -200,6 +193,40 @@ input[type=range]::-webkit-slider-thumb{background:var(--ac)}input[type=range]::
 .awb h2{margin:8px 0 4px;font-weight:300;font-size:42px;letter-spacing:-.02em}.awb p{margin:6px 0}.awb .dg{border-radius:10px;overflow:hidden}
 dialog select{display:block;width:100%;margin-top:6px;background:var(--bg)}
 @media(max-width:640px){.ct{width:100%}.ct .sel{order:-1;flex:1 1 100%}.awb{padding:20px}}
+
+/* performance */
+.perf{padding:0;overflow:hidden}
+.pfh{display:flex;justify-content:space-between;align-items:flex-start;gap:16px 28px;flex-wrap:wrap;padding:20px clamp(16px,2vw,28px) 0}
+.pfh h2{margin:0;font-size:15px;font-weight:600}
+.pfv{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-top:8px}
+.pfv b{font-weight:300;font-size:clamp(32px,3.6vw,48px);line-height:1.1;letter-spacing:-.03em}
+.pfd{font:500 12px "IBM Plex Mono",monospace;padding:4px 10px;border-radius:99px}
+.pfd.up{background:color-mix(in srgb,var(--up) 14%,transparent)}.pfd.dn{background:color-mix(in srgb,var(--dn) 14%,transparent)}.pfd.mu{background:var(--sf2)}
+.pfs{display:block;font-size:12px;color:var(--mu);margin-top:4px}
+.pfc{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.perf .seg button{padding:7px 13px;font-size:12px;white-space:nowrap}.perf .seg button:disabled{opacity:.35;cursor:default}
+#pfcsv{font-size:12px;padding:7px 13px}#pfcsv:disabled{opacity:.4;cursor:default}
+.pfw{position:relative;margin:14px clamp(16px,2vw,28px) 18px;height:290px}
+.pfw svg{width:100%;height:100%;overflow:visible;touch-action:pan-y}
+.pfw text{font:10px "IBM Plex Mono",monospace;fill:var(--mu)}
+.pft{position:absolute;top:0;pointer-events:none;background:var(--sf2);border:1px solid var(--ln2);border-radius:10px;padding:8px 12px;font-size:12px;white-space:nowrap;z-index:2}
+.pft b{display:block;font-weight:500;font-size:15px}
+.pfe{position:absolute;left:0;right:70px;top:22%;text-align:center;color:var(--mu);pointer-events:none;padding:0 16px}
+.pfe b{display:block;color:var(--tx);font-weight:500;margin-bottom:2px}
+.pfg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--ln);border-top:1px solid var(--ln)}
+.pfg>div{background:var(--sf);padding:14px clamp(16px,2vw,28px);min-width:0}
+.pfg small{display:block;font:500 10.5px "IBM Plex Mono",monospace;letter-spacing:.16em;text-transform:uppercase;color:var(--mu)}
+.pfg b{display:block;font-weight:400;font-size:22px;margin:4px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pfg span{display:block;font-size:11.5px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pfg b span{display:inline;font-size:inherit}.pfg b .up{color:var(--up)}.pfg b .dn{color:var(--dn)}
+.pfg [data-id]{cursor:pointer}.pfg [data-id]:hover{background:var(--sf2)}
+.pfx{border-top:1px solid var(--ln);padding:18px clamp(16px,2vw,28px) 20px}
+.pfbar{display:flex;gap:2px;height:8px;border-radius:99px;overflow:hidden;background:var(--ln);margin:10px 0 8px}
+.pfr{display:grid;grid-template-columns:10px minmax(0,1fr) 70px 100px;gap:12px;align-items:center;padding:7px 0;border-top:1px solid var(--ln);font-size:13px}
+.pfr i{width:8px;height:8px;border-radius:50%}.pfr span{text-align:right}
+.trd .rtl{flex:none;min-height:0;max-height:440px}
+@media(max-width:900px){.pfg{grid-template-columns:1fr 1fr}}
+@media(max-width:640px){.pfw{height:230px;margin-left:14px;margin-right:14px}.pfh,.pfx{padding-left:14px;padding-right:14px}.pfg>div{padding:12px 14px}.pfg b{font-size:18px}.pfc,.pfc .seg{width:100%}.perf .seg button{padding:7px 4px}}
 </style>
 </head>
 <body>
@@ -228,12 +255,20 @@ dialog select{display:block;width:100%;margin-top:6px;background:var(--bg)}
 </section>
 <section class="sec opn"><p class="ey"><span>Open positions</span><span id="po"></span></p><div class="thead lbl"><span>Coin</span><span>Side</span><span>Invested · P&amp;L</span><span>Return</span></div><div id="pos"></div></section>
 </div>
-<div class="duo">
-<section class="sec"><p class="ey"><span>Performance · start vs now</span><span id="rw"></span></p>
-  <div class="res"><span class="lbl">Start</span><b id="r0"></b></div><div class="rb"><u></u></div><div class="res"><span class="lbl">Now</span><b id="r1"></b></div><div class="rb"><i id="rbf"></i><u></u></div>
-  <svg id="ch" viewBox="0 0 400 90" preserveAspectRatio="none" role="img" aria-label="Equity curve"></svg></section>
+<section class="sec perf" aria-label="Performance">
+  <div class="pfh">
+    <div><h2>Performance</h2><div class="pfv"><b id="pfv">$0</b><span class="pfd mu" id="pfd"></span></div><span class="pfs" id="pfs"></span></div>
+    <div class="pfc">
+      <div class="seg" role="group" aria-label="Chart type" id="pfm"><button data-m="eq">Balance</button><button data-m="tr">Per trade</button><button data-m="dd">Drawdown</button></div>
+      <div class="seg" role="group" aria-label="Time range" id="pfr"><button data-r="900000">15M</button><button data-r="3600000">1H</button><button data-r="86400000">24H</button><button data-r="0">All</button></div>
+      <button id="pfcsv" title="Download closed trades as a CSV file">Export CSV</button>
+    </div>
+  </div>
+  <div class="pfw" id="pfw"><svg id="ch" role="img" aria-label="Performance chart"></svg><div class="pft" id="pft" hidden></div><div class="pfe" id="pfe" hidden></div></div>
+  <div class="pfg" id="pfg"></div>
+  <div class="pfx" id="pfx"></div>
+</section>
 <section class="sec trd"><p class="ey"><span>Recent trades</span><span id="rt"></span></p><div id="log" class="rtl"></div></section>
-</div>
 </main>
 <p class="note">Everything here is simulated: tokens, prices and rugs are randomly generated, with a fee on each side. It does not connect to any wallet or exchange, and results here say nothing about real markets.</p>
 <dialog id="dlg"><div id="dlgb"></div></dialog>
@@ -261,10 +296,16 @@ const AGENTS=[
  {k:'K',name:'RISK GATE',desc:'limits + cash check',run:t=>{const sz=equity()*cfg.sizePct/100;return{ok:S.pos.length<cfg.maxPos&&S.cash>=sz,note:S.pos.length>=cfg.maxPos?`${S.pos.length}/${cfg.maxPos} positions open`:S.cash<sz?'not enough cash':`${S.pos.length}/${cfg.maxPos} positions`}}},
 ];
 const N=AGENTS.length+1;
+/* equity over time: one point per 5 s, older points are thinned so the whole run stays small */
+function mark(){const t=AT||Date.now(),e=equity(),h=S.hist||(S.hist=[]),l=h[h.length-1];
+ S.pk=Math.max(S.pk||e,e);S.dd=Math.max(S.dd||0,(S.pk-e)/S.pk);
+ if(l&&t<l[0])return;
+ if(h.length>1&&t-h[h.length-2][0]<5000)h[h.length-1]=[t,e];else h.push([t,e]);
+ if(h.length>720)S.hist=h.filter((p,i)=>i>360||i%2===0)}
 let S,timer,running=true,shown=cfg.start,twId=0,LIVE=false,busy=0,Q=[],seenP=new Set(),lastPools=0,lastFresh=0,busyAt=0;const T0=Date.now();const jf=(u,ms=8000)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);return fetch(u,{signal:c.signal}).finally(()=>clearTimeout(t))};
 function equity(){return S.cash+S.pos.reduce((a,p)=>a+p.sh*p.t.price*(1-cfg.fee/100),0)}
-function fresh(start){return{cash:start,real:0,pos:[],closed:[],eq:[start],log:[],chips:[],st:AGENTS.map(()=>({p:0,f:0,s:'idle',n:'waiting'})),exits:0,fees:0,n:0,ent:0,filt:0,chip:'READY',vd:'waiting for the first token…',size:0}}
-function reset(){const a=acc();S=fresh(a.start);cfg.start=a.start;const d=a.data;if(d&&d.s){Object.assign(S,d.s);for(const k in d.tok||{})TOK[k]=d.tok[k];S.pos.forEach(p=>{TOK[p.t.id]=p.t});S.vd='saved account restored · '+S.pos.length+' open positions'}shown=equity();drawAccounts();render()}
+function fresh(start){return{hist:[[Date.now(),start]],pk:start,dd:0,cash:start,real:0,pos:[],closed:[],eq:[start],log:[],chips:[],st:AGENTS.map(()=>({p:0,f:0,s:'idle',n:'waiting'})),exits:0,fees:0,n:0,ent:0,filt:0,chip:'READY',vd:'waiting for the first token…',size:0}}
+function reset(){const a=acc();S=fresh(a.start);cfg.start=a.start;const d=a.data;if(d&&d.s){Object.assign(S,d.s);if(!d.s.hist)S.hist=[];for(const k in d.tok||{})TOK[k]=d.tok[k];S.pos.forEach(p=>{TOK[p.t.id]=p.t});S.vd='saved account restored · '+S.pos.length+' open positions'}shown=equity();drawAccounts();render()}
 function gen(){
  const r=Math.random(),kind=r<.15?'runner':r<.55?'flat':r<.8?'dud':'rug',rug=kind==='rug',run=kind==='runner';
  return{sym:'$'+P(syl).toUpperCase()+(Math.random()<.4?P(syl):''),kind,price:1,age:Math.round(R(1,42)),mint:rug?Math.random()<.4:Math.random()<.92,honey:rug&&Math.random()<.3,devAge:Math.round(rug?R(0,12):R(0,70)),devPct:rug?R(2,25):R(0,10),liq:rug?R(4000,45000):R(9000,95000),top10:rug?R(30,70):run?R(14,40):R(15,55),vol:rug?R(1.2,6):run?R(1.8,6):R(.6,4),smart:Math.round(rug?R(0,2):run?R(1,5):R(0,3)),sent:rug?R(.2,.9):run?R(.4,.95):R(.1,.7),life:0,rugAt:Math.round(R(4,14))}
@@ -280,7 +321,7 @@ const hm=()=>clock().slice(0,5);
 let AT=0;
 function close(p,why){
  const val=p.sh*p.t.price*(1-cfg.fee/100);S.fees+=p.sh*p.t.price*cfg.fee/100;S.cash+=val;
- const pnl=val-p.cost;S.closed.unshift({id:p.t.id,sym:p.t.sym,pnl,pct:(val/p.cost-1)*100,why,dur:(AT||Date.now())-p.t0});S.exits++;S.real+=pnl;if(!AT)NV.close(S.closed[0],p);S.pos=S.pos.filter(x=>x!==p);
+ const pnl=val-p.cost;S.closed.unshift({at:AT||Date.now(),id:p.t.id,sym:p.t.sym,pnl,pct:(val/p.cost-1)*100,why,dur:(AT||Date.now())-p.t0});S.exits++;S.real+=pnl;if(!AT)NV.close(S.closed[0],p);S.pos=S.pos.filter(x=>x!==p);
  S.log.unshift({t:hm(),ty:'EXIT',sym:p.t.sym,why,amt:sg(pnl),cl:pnl>=0?'up':'dn',fresh:1});S.chip='TRADE CLOSED · LOGGED '+p.t.sym}
 async function refresh(){if(!LIVE||!S.pos.length)return;try{const r=await(await jf('/api/prices?a='+S.pos.map(p=>p.t.addr).join(','))).json();S.px=Date.now();S.pos.forEach(p=>{const v=r[p.t.addr]/p.t.p0;if(isFinite(v)&&v>0){p.t.price=v;(p.t.hist=p.t.hist||[1]).push(v);if(p.t.hist.length>240)p.t.hist.shift()}})}catch(e){}}
 async function nextTok(){try{
@@ -297,7 +338,7 @@ async function nextTok(){try{
 }catch(e){return null}}
 async function tick(){if(busy&&Date.now()-busyAt<25000)return;busy=1;busyAt=Date.now();try{await tk2()}catch(e){console.error(e);g('vd').textContent='error: '+(e&&e.message)}finally{busy=0}}
 let fastBusy=0;
-async function fastPrices(){if(!LIVE||!running||fastBusy||(ACC&&acc().away))return;g('clk').textContent=clock();if(!S.pos.length){if(DR)renderDr();return}fastBusy=1;try{await refresh();const n=S.closed.length;exits();S.eq[S.eq.length-1]=equity();LITE=S.closed.length===n;render();if(DR)renderDr()}catch(e){console.error(e)}finally{LITE=false;fastBusy=0}}
+async function fastPrices(){if(!LIVE||!running||fastBusy||(ACC&&acc().away))return;g('clk').textContent=clock();if(!S.pos.length){if(DR)renderDr();return}fastBusy=1;try{await refresh();const n=S.closed.length;exits();S.eq[S.eq.length-1]=equity();mark();LITE=S.closed.length===n;render();if(DR)renderDr()}catch(e){console.error(e)}finally{LITE=false;fastBusy=0}}
 function exits(){
  [...S.pos].forEach(p=>{if(!LIVE){step(p.t);(p.t.hist=p.t.hist||[1]).push(p.t.price)}p.age++;const r=p.t.price/p.entry-1;p.peak=Math.max(p.peak,p.t.price);let w=null;
   if(p.t.price<p.entry*.25)w='rug, price down 75%+';else if(r*100>=cfg.tp)w='take profit hit';else if(r*100<=-cfg.sl)w=`stop ${cfg.sl}% hit`;
@@ -306,7 +347,7 @@ function exits(){
 }
 async function tk2(){
  if(!LIVE)exits();
- const t=LIVE?await nextTok():gen();if(!t){S.chip='SCANNING';S.vd=LIVE?`waiting for new pools · ${Q.length} queued · next check in ${Math.max(0,Math.ceil((5000-(Date.now()-lastFresh))/1000))}s`:'scanning for new pairs…';S.eq.push(equity());render();return}S.n++;t.id=t.id||t.sym+'#'+S.n;TOK[t.id]=t;let stop=-1;
+ const t=LIVE?await nextTok():gen();if(!t){S.chip='SCANNING';S.vd=LIVE?`waiting for new pools · ${Q.length} queued · next check in ${Math.max(0,Math.ceil((5000-(Date.now()-lastFresh))/1000))}s`:'scanning for new pairs…';S.eq.push(equity());if(S.eq.length>200)S.eq.shift();mark();render();return}S.n++;t.id=t.id||t.sym+'#'+S.n;TOK[t.id]=t;let stop=-1;
  for(let i=0;i<AGENTS.length;i++){if(V.off.includes(AGENTS[i].k)){S.st[i].n='switched off';(t.chk=t.chk||[]).push([AGENTS[i].name,true,'switched off, not checked']);continue}const o=AGENTS[i].run(t);S.st[i].n=o.note;(t.chk=t.chk||[]).push([AGENTS[i].name,o.ok,o.note]);(S.st[i].h=S.st[i].h||[]).unshift({ok:o.ok,n:o.note,s:t.sym,id:t.id});if(S.st[i].h.length>10)S.st[i].h.pop();if(o.ok)S.st[i].p++;else{S.st[i].f++;stop=i;break}}
  S.st.forEach((x,i)=>x.s=stop<0||i<stop?'pass':i===stop?'veto':'idle');
  const ok=stop<0;
@@ -316,7 +357,7 @@ async function tk2(){
   S.vd=`${t.sym} passed ${AGENTS.filter(a=>!V.off.includes(a.k)).length} agents → bought ${$(sz)}`}
  else{S.filt++;S.vd=`${t.sym} stopped by ${AGENTS[stop].name}: ${S.st[stop].n}`;S.chip='FILTERED '+t.sym}
  S.chips.unshift({id:t.id,sym:t.sym,txt:ok?'entered':'stopped · '+AGENTS[stop].name.toLowerCase(),ok});S.chips=S.chips.slice(0,4);
- S.log=S.log.slice(0,40);S.eq.push(equity());if(S.eq.length>200)S.eq.shift();
+ S.log=S.log.slice(0,40);S.eq.push(equity());if(S.eq.length>200)S.eq.shift();mark();
  if(!AT){render();fly(stop,t.sym)}
 }
 function fly(stop,sym){NV.fire(stop,sym)}
@@ -334,10 +375,7 @@ function render(){
  S.pos.forEach(p=>{const row=[...box.children].find(x=>x.dataset.id===p.t.id);if(!row)return;const r=(p.t.price/p.entry-1)*100,pp=row.querySelector('.pp'),txt=(r>=0?'+':'')+r.toFixed(2)+'%';
   row.querySelector('.ps').textContent=$(p.cost)+' · '+sg(p.sh*p.t.price*(1-cfg.fee/100)-p.cost);
   if(pp.textContent!==txt){const up=r>=(p.lr==null?r:p.lr);pp.textContent=txt;pp.className='pp '+(r>=0?'up':'dn');void pp.offsetWidth;pp.classList.add(up?'fu':'fd')}p.lr=r});
- const pl=e-cfg.start;g('rw').textContent=W+' W / '+(S.closed.length-W)+' L';g('r0').textContent=$(cfg.start);g('r1').textContent=$(e);g('r1').className='mono '+(pl>=0?'up':'dn');
- const f=g('rbf');f.style.width=Math.max(2,Math.min(100,e/(cfg.start*2)*100))+'%';f.style.background=pl>=0?'var(--up)':'var(--dn)';g('ch').classList.toggle('neg',pl<0);
- const a=S.eq,mn=Math.min(...a,cfg.start),mx=Math.max(...a,cfg.start),sp=(mx-mn)||1,X=i=>a.length>1?i/(a.length-1)*400:0,Y=v=>84-(v-mn)/sp*78,pts=a.map((v,i)=>X(i).toFixed(1)+','+Y(v).toFixed(1)).join(' '),c='currentColor';
- g('ch').innerHTML=`<line x1="0" x2="400" y1="${Y(cfg.start)}" y2="${Y(cfg.start)}" stroke="var(--mu)" stroke-dasharray="3 5" vector-effect="non-scaling-stroke"/><polygon points="0,90 ${pts} 400,90" fill="${c}" opacity=".07"/><polyline points="${pts}" fill="none" stroke="${c}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
+ PERF.draw();
  const inv=S.pos.reduce((a,p)=>a+p.cost,0),unr=S.pos.reduce((a,p)=>a+p.sh*p.t.price*(1-cfg.fee/100)-p.cost,0),tot=e-cfg.start;
  const tile=(k,l,v,sub,col)=>{const d=v-(PV[k]==null?v:PV[k]);PV[k]=v;return`<div class="pt${d>0?' fu':d<0?' fd':''}"><small>${l}</small><b class="${col!=null?col:v>=0?'up':'dn'}">${col!=null?$(v):sg(v)}</b><span>${sub}</span></div>`};
  g('pnl').innerHTML=tile('t','Total P&amp;L',tot,(tot>=0?'+':'')+(tot/cfg.start*100).toFixed(2)+'% since start')+tile('r','Realised',S.real,S.closed.length+' closed trades')+tile('u','Unrealised',unr,S.pos.length+' open · '+$(inv)+' in')+tile('c','Cash',S.cash,'free to trade','')+tile('f','Fees paid',-S.fees,'both sides','dn');
@@ -489,6 +527,86 @@ return{
 }})();
 NV.init();
 
+/* ---- performance panel ---- */
+const PERF=(()=>{
+const el=i=>document.getElementById(i),PK='agentdesk:perf';
+let O={m:'eq',r:0};try{O={...O,...JSON.parse(localStorage.getItem(PK))}}catch(e){}
+let G=null,hx=null;
+const sum=a=>a.reduce((x,y)=>x+y,0),pc=n=>(n>=0?'+':'')+n.toFixed(2)+'%',tone=n=>n>0.004?'up':n<-0.004?'dn':'mu';
+const long=ms=>ms<6e4?Math.round(ms/1e3)+'s':ms<36e5?Math.round(ms/6e4)+'m':(ms/36e5).toFixed(1)+'h';
+const when=(t,span)=>new Date(t).toLocaleString([],span>864e5?{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}:span<6e5?{hour:'2-digit',minute:'2-digit',second:'2-digit'}:{hour:'2-digit',minute:'2-digit'});
+/* equity points inside the chosen range, ending at the live value */
+function series(){const now=Date.now(),all=(S.hist||[]).filter(p=>p[0]<now);all.push([now,equity()]);
+ if(!O.r)return all;const from=now-O.r,i=all.findIndex(p=>p[0]>=from);if(i<=0)return all;
+ const a=all[i-1],b=all[i],k=(from-a[0])/((b[0]-a[0])||1);return[[from,a[1]+(b[1]-a[1])*k],...all.slice(i)]}
+function drawdown(pts){let peak=O.r?pts[0][1]:Math.max(cfg.start,pts[0][1]);return pts.map(p=>{peak=Math.max(peak,p[1]);return[p[0],(p[1]/peak-1)*100]})}
+const trades=()=>{const from=O.r?Date.now()-O.r:0;return S.closed.filter(x=>!from||x.at>=from)};
+function chart(){const box=el('pfw'),svg=el('ch'),W=box.clientWidth,H=box.clientHeight;if(!W||!H)return;
+ const R=66,B=22,w=W-R,h=H-B;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ let out='',empty='';
+ const grid=(lo,hi,Y,f)=>{for(let i=0;i<5;i++){const v=lo+(hi-lo)*i/4,y=Y(v);out+=`<line x1="0" x2="${w}" y1="${y}" y2="${y}" stroke="var(--ln)"/><text x="${W}" y="${y+3.5}" text-anchor="end">${f(v)}</text>`}};
+ if(O.m==='tr'){const list=trades().slice(0,60).reverse(),m=Math.max(1,...list.map(x=>Math.abs(x.pnl)))*1.15,Y=v=>h/2-v/m*(h/2-8),slot=w/Math.max(list.length,12),bw=Math.max(2,Math.min(28,slot*.68));
+  grid(-m,m,Y,v=>$(v,m<10?2:0));out+=`<line x1="0" x2="${w}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--mu)"/>`;
+  list.forEach((x,i)=>{const y=Y(x.pnl),cx=slot*i+slot/2;out+=`<rect data-id="${esc(x.id)}" x="${cx-bw/2}" y="${Math.min(y,Y(0))}" width="${bw}" height="${Math.max(2,Math.abs(y-Y(0)))}" rx="2" fill="var(--${x.pnl>0?'up':'dn'})" style="cursor:pointer"/>`});
+  if(list.length)out+=`<text x="0" y="${H-4}">older</text><text x="${Math.min(w,slot*list.length)}" y="${H-4}" text-anchor="end">newest</text>`;
+  else empty='<b>No closed trades in this range</b>Each closed trade shows up here as a green or red bar.';
+  G={w,h,n:list.length,x:i=>slot*i+slot/2,find:px=>Math.floor(px/slot),y:i=>Y(list[i].pnl),
+   tip:i=>{const x=list[i];return`<b class="${tone(x.pnl)}">${sg(x.pnl)} · ${pc(x.pct)}</b>${esc(x.sym)} · ${esc(x.why)}`}}}
+ else{const dd=O.m==='dd',raw=series(),pts=dd?drawdown(raw):raw,t0=pts[0][0],t1=pts[pts.length-1][0],span=Math.max(1,t1-t0),vals=pts.map(p=>p[1]);
+  let lo,hi;if(dd){lo=Math.min(-1,...vals)*1.15;hi=0}else{lo=Math.min(...vals,cfg.start);hi=Math.max(...vals,cfg.start);const pad=Math.max((hi-lo)*.12,cfg.start*.005);lo-=pad;hi+=pad}
+  const X=t=>(t-t0)/span*w,Y=v=>8+(hi-v)/(hi-lo)*(h-16),base=dd?0:cfg.start,yb=Y(base);
+  grid(lo,hi,Y,dd?v=>v.toFixed(1)+'%':v=>$(v,hi-lo<20?2:0));
+  const line=pts.map(p=>X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)).join(' '),area=`M${X(t0)},${yb} L${line.split(' ').join(' L')} L${X(t1)},${yb}Z`;
+  /* green above the starting balance, red below it */
+  const part=(id,y,ht,c)=>ht>0?`<clipPath id="${id}"><rect x="-4" y="${y}" width="${w+8}" height="${ht}"/></clipPath><linearGradient id="${id}g" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${c==='up'?y:yb}" y2="${c==='up'?yb:y+ht}"><stop offset="0" style="stop-color:var(--${c});stop-opacity:${c==='up'?.28:.02}"/><stop offset="1" style="stop-color:var(--${c});stop-opacity:${c==='up'?.02:.28}"/></linearGradient><g clip-path="url(#${id})"><path d="${area}" fill="url(#${id}g)"/><polyline points="${line}" fill="none" stroke="var(--${c})" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></g>`:'';
+  out+=part('pfa',-4,yb+5.5,'up')+part('pfb',yb+1.5,H-B-yb+4,'dn');
+  if(!dd){out+=`<line x1="0" x2="${w}" y1="${yb}" y2="${yb}" stroke="var(--mu)" stroke-dasharray="3 5"/><text x="4" y="${yb-6}">start ${$(cfg.start)}</text>`;
+   S.closed.forEach(x=>{if(!x.at||x.at<t0||x.at>t1)return;let i=pts.findIndex(p=>p[0]>=x.at);if(i<0)i=pts.length-1;const a=pts[Math.max(0,i-1)],b=pts[i],k=b[0]>a[0]?(x.at-a[0])/(b[0]-a[0]):1;
+    out+=`<circle data-id="${esc(x.id)}" cx="${X(x.at)}" cy="${Y(a[1]+(b[1]-a[1])*k)}" r="4" fill="var(--${x.pnl>0?'up':'dn'})" stroke="var(--sf)" stroke-width="2" style="cursor:pointer"/>`})}
+  const last=pts[pts.length-1];out+=`<circle cx="${X(last[0])}" cy="${Y(last[1])}" r="4" fill="var(--${last[1]>=base-.004?'up':'dn'})"/>`;
+  const ticks=W<500?3:5;if(span>2000)for(let i=0;i<ticks;i++){const t=t0+span*i/(ticks-1);out+=`<text x="${X(t)}" y="${H-4}" text-anchor="${i===0?'start':i===ticks-1?'end':'middle'}">${when(t,span)}</text>`}
+  if(!S.closed.length&&!S.pos.length)empty='<b>No trades yet</b>Your balance line starts moving after the first buy.';
+  G={w,h,n:pts.length,x:i=>X(pts[i][0]),y:i=>Y(pts[i][1]),
+   find:px=>{const t=t0+px/w*span;let best=0;pts.forEach((p,i)=>{if(Math.abs(p[0]-t)<Math.abs(pts[best][0]-t))best=i});return best},
+   tip:i=>{const p=pts[i];return(dd?`<b class="${tone(p[1])}">${p[1].toFixed(2)}%</b>below the peak`:`<b>${$(p[1])}</b><span class="${tone(p[1]-cfg.start)}">${pc((p[1]/cfg.start-1)*100)}</span> since start`)+`<br><span class="mu">${when(p[0],span)}</span>`}}}
+ svg.innerHTML=out+'<g id="pfcur"></g>';el('pfe').innerHTML=empty;el('pfe').hidden=!empty;cursor()}
+function cursor(){const tip=el('pft'),g_=el('pfcur');if(!G||!g_)return;if(hx==null||!G.n||hx>G.w){tip.hidden=true;g_.innerHTML='';return}
+ const i=Math.max(0,Math.min(G.n-1,G.find(hx))),x=G.x(i);
+ g_.innerHTML=`<line x1="${x}" x2="${x}" y1="0" y2="${G.h}" stroke="var(--mu)" stroke-dasharray="2 3" pointer-events="none"/><circle cx="${x}" cy="${G.y(i)}" r="4.5" fill="none" stroke="var(--tx)" stroke-width="1.5" pointer-events="none"/>`;
+ tip.innerHTML=G.tip(i);tip.hidden=false;const tw=tip.offsetWidth;tip.style.left=Math.max(0,x+14+tw>G.w?x-14-tw:x+14)+'px'}
+function stats(){const c=S.closed,W=c.filter(x=>x.pnl>0),Lo=c.filter(x=>x.pnl<=0),gw=sum(W.map(x=>x.pnl)),gl=-sum(Lo.map(x=>x.pnl)),n=c.length;
+ const best=c.reduce((m,x)=>!m||x.pnl>m.pnl?x:m,null),worst=c.reduce((m,x)=>!m||x.pnl<m.pnl?x:m,null);
+ let streak=0;if(n){const first=c[0].pnl>0;while(streak<n&&(c[streak].pnl>0)===first)streak++}
+ const box=(l,v,sub,cls='',id='')=>`<div${id?` data-id="${esc(id)}"`:''}><small>${l}</small><b class="${cls}">${v}</b><span>${sub}</span></div>`,dash='–';
+ el('pfg').innerHTML=
+  box('Win rate',n?Math.round(W.length/n*100)+'%':dash,`${W.length} won · ${Lo.length} lost`)+
+  box('Profit factor',gl>0?(gw/gl).toFixed(2):gw>0?'∞':dash,'money won ÷ money lost',gl>0?(gw>=gl?'up':'dn'):gw>0?'up':'')+
+  box('Average per trade',n?sg((gw-gl)/n):dash,n?'expected result so far':'no closed trades',n?tone(gw-gl):'')+
+  box('Max drawdown',(S.dd||0)>0?'-'+(S.dd*100).toFixed(2)+'%':'0%','biggest drop from a peak',(S.dd||0)>0.00005?'dn':'')+
+  box('Average win / loss',`<span class="up">${W.length?$(gw/W.length):dash}</span> / <span class="dn">${Lo.length?$(gl/Lo.length):dash}</span>`,'per closed trade')+
+  box('Best trade',best?sg(best.pnl):dash,best?esc(best.sym)+' · '+pc(best.pct):'no closed trades',best?tone(best.pnl):'',best&&best.id)+
+  box('Worst trade',worst?sg(worst.pnl):dash,worst?esc(worst.sym)+' · '+pc(worst.pct):'no closed trades',worst?tone(worst.pnl):'',worst&&worst.id)+
+  box('Streak · avg hold',n?`${streak} ${c[0].pnl>0?'W':'L'} · ${long(sum(c.map(x=>x.dur))/n)}`:dash,n?'current run of results':'no closed trades');
+ const kinds=[['Take profit',/take profit/,'var(--up)'],['Trailing stop',/trailing/,'#4da3ff'],['Stop loss',/^stop/,'var(--am)'],['Time limit',/time limit/,'var(--mu)'],['Rug',/rug/,'var(--dn)']]
+  .map(k=>{const l=c.filter(x=>k[1].test(x.why));return{name:k[0],col:k[2],n:l.length,pnl:sum(l.map(x=>x.pnl))}}).filter(k=>k.n);
+ el('pfx').innerHTML='<span class="lbl">How trades ended'+(S.exits>n?' · last '+n:'')+'</span>'+(n?`<div class="pfbar">${kinds.map(k=>`<i style="flex:${k.n};background:${k.col}"></i>`).join('')}</div>${kinds.map(k=>`<div class="pfr"><i style="background:${k.col}"></i><b style="font-weight:500">${k.name}</b><span class="mu">${k.n} × </span><span class="${tone(k.pnl)}">${sg(k.pnl)}</span></div>`).join('')}`:'<div class="pfbar"></div><span class="mu">Fills in after the first closed trade.</span>')}
+function head(){const e=equity(),pts=series(),from=O.r?pts[0][1]:cfg.start,d=e-from;
+ el('pfv').textContent=$(e);const b=el('pfd');b.textContent=sg(d)+' · '+pc(from?d/from*100:0);b.className='pfd '+tone(d);
+ el('pfs').textContent=(O.r?'change in the last '+({900000:'15 minutes',3600000:'hour',86400000:'24 hours'})[O.r]:'since start at '+$(cfg.start))+' · '+S.pos.length+' open';
+ el('pfcsv').disabled=!S.closed.length}
+function buttons(){[['pfm','m'],['pfr','r']].forEach(([id,k])=>[...el(id).children].forEach(b=>{const on=String(O[k])===b.dataset[k];b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)}))}
+function draw(){head();chart();stats()}
+['pfm','pfr'].forEach(id=>el(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.m)O.m=b.dataset.m;else O.r=+b.dataset.r;try{localStorage.setItem(PK,JSON.stringify(O))}catch(_){}buttons();hx=null;if(S)draw()}));
+const move=e=>{hx=e.clientX-el('pfw').getBoundingClientRect().left;cursor()};
+el('pfw').addEventListener('pointermove',move);el('pfw').addEventListener('pointerdown',move);
+el('pfw').addEventListener('pointerleave',()=>{hx=null;cursor()});
+el('pfcsv').onclick=()=>{const q=v=>{let s=String(v??'');if(typeof v==='string'&&/^[=+\-@]/.test(s))s="'"+s;return'"'+s.replace(/"/g,'""')+'"'};
+ const rows=[['closed_at','coin','pnl_usd','return_pct','exit_reason','held_seconds','id'],...S.closed.map(x=>[x.at?new Date(x.at).toISOString():'',x.sym,+x.pnl.toFixed(4),+x.pct.toFixed(2),x.why,Math.round(x.dur/1000),x.id])];
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));a.download='trades-'+new Date().toISOString().slice(0,10)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+if(window.ResizeObserver)new ResizeObserver(()=>{if(S)chart()}).observe(el('pfw'));
+buttons();
+return{draw}})();
+
 /* ---- sandbox settings panel ---- */
 const seg=(k,l,o)=>`<div class="fld"><span>${l}</span><div class="seg" role="group" aria-label="${l}">${o.map(x=>`<button data-v="${k}" data-o="${x[0]}" class="${V[k]===x[0]?'on':''}" aria-pressed="${V[k]===x[0]}">${x[1]}</button>`).join('')}</div></div>`;
 const RG={height:[360,900,20,v=>v+' px'],size:[70,140,5,v=>v+'%'],hop:[40,600,5,v=>v+' ms per step'],pace:[.2,5,.1,v=>(+v).toFixed(1)+' s']};
@@ -538,7 +656,7 @@ function initStore(){let st=null;try{st=JSON.parse(localStorage.getItem(KEY))}ca
  ACC=st;cfg={...D,...(st.cfg||{}),start:acc().start};document.querySelectorAll('#cfg input').forEach(i=>{if(cfg[i.dataset.k]!=null)i.value=cfg[i.dataset.k]})}
 function save(force){if(!ACC||!S||AT)return;const now=Date.now();if(!force&&now-lastSave<2000)return;lastSave=now;const a=acc();if(!a)return;
  const tok={};S.closed.slice(0,30).forEach(x=>{if(TOK[x.id])tok[x.id]=TOK[x.id]});
- a.data={s:{cash:S.cash,real:S.real,pos:S.pos,closed:S.closed.slice(0,200),eq:S.eq,fees:S.fees,exits:S.exits,ent:S.ent,filt:S.filt,n:S.n,chips:S.chips},tok};ACC.cfg={...cfg};
+ a.data={s:{cash:S.cash,real:S.real,pos:S.pos,closed:S.closed.slice(0,200),eq:S.eq,hist:S.hist,pk:S.pk,dd:S.dd,fees:S.fees,exits:S.exits,ent:S.ent,filt:S.filt,n:S.n,chips:S.chips},tok};ACC.cfg={...cfg};
  try{localStorage.setItem(KEY,JSON.stringify(ACC,(k,v)=>k[0]==='_'?undefined:v))}catch(e){}}
 addEventListener('beforeunload',()=>save(true));document.addEventListener('visibilitychange',()=>{if(document.hidden)save(true)});
 function drawAccounts(){g('acc').innerHTML=ACC.accounts.map(a=>`<option value="${esc(a.id)}"${a.id===ACC.active?' selected':''}>${esc(a.name)}</option>`).join('');g('dacc').hidden=ACC.accounts.length<2;g('av').textContent=(acc().name||'A')[0].toUpperCase()}

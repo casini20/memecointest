@@ -52,16 +52,22 @@ const AGENTS=[
  {k:'K',name:'RISK GATE',desc:'limits + cash check',run:t=>{const sz=equity()*cfg.sizePct/100;return{ok:S.pos.length<cfg.maxPos&&S.cash>=sz,note:S.pos.length>=cfg.maxPos?`${S.pos.length}/${cfg.maxPos} positions open`:S.cash<sz?'not enough cash':`${S.pos.length}/${cfg.maxPos} positions`}}},
 ];
 const N=AGENTS.length+1;
+/* equity over time: one point per 5 s, older points are thinned so the whole run stays small */
+function mark(){const t=AT||Date.now(),e=equity(),h=S.hist||(S.hist=[]),l=h[h.length-1];
+ S.pk=Math.max(S.pk||e,e);S.dd=Math.max(S.dd||0,(S.pk-e)/S.pk);
+ if(l&&t<l[0])return;
+ if(h.length>1&&t-h[h.length-2][0]<5000)h[h.length-1]=[t,e];else h.push([t,e]);
+ if(h.length>720)S.hist=h.filter((p,i)=>i>360||i%2===0)}
 
 function equity(){return S.cash+S.pos.reduce((a,p)=>a+p.sh*p.t.price*(1-cfg.fee/100),0)}
-function fresh(start){return{cash:start,real:0,pos:[],closed:[],eq:[start],log:[],chips:[],st:AGENTS.map(()=>({p:0,f:0,s:'idle',n:'waiting'})),exits:0,fees:0,n:0,ent:0,filt:0,chip:'READY',vd:'waiting for the first token…',size:0}}
+function fresh(start){return{hist:[[Date.now(),start]],pk:start,dd:0,cash:start,real:0,pos:[],closed:[],eq:[start],log:[],chips:[],st:AGENTS.map(()=>({p:0,f:0,s:'idle',n:'waiting'})),exits:0,fees:0,n:0,ent:0,filt:0,chip:'READY',vd:'waiting for the first token…',size:0}}
 
 const clock=()=>{const s=LIVE?Math.floor((Date.now()-T0)/1000):S.n*45;return[Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(x=>String(x).padStart(2,'0')).join(':')};
 const hm=()=>clock().slice(0,5);
 let AT=0;
 function close(p,why){
  const val=p.sh*p.t.price*(1-cfg.fee/100);S.fees+=p.sh*p.t.price*cfg.fee/100;S.cash+=val;
- const pnl=val-p.cost;S.closed.unshift({id:p.t.id,sym:p.t.sym,pnl,pct:(val/p.cost-1)*100,why,dur:(AT||Date.now())-p.t0});S.exits++;S.real+=pnl;if(!AT)NV.close(S.closed[0],p);S.pos=S.pos.filter(x=>x!==p);
+ const pnl=val-p.cost;S.closed.unshift({at:AT||Date.now(),id:p.t.id,sym:p.t.sym,pnl,pct:(val/p.cost-1)*100,why,dur:(AT||Date.now())-p.t0});S.exits++;S.real+=pnl;if(!AT)NV.close(S.closed[0],p);S.pos=S.pos.filter(x=>x!==p);
  S.log.unshift({t:hm(),ty:'EXIT',sym:p.t.sym,why,amt:sg(pnl),cl:pnl>=0?'up':'dn',fresh:1});S.chip='TRADE CLOSED · LOGGED '+p.t.sym}
 
 async function refresh(){if(!LIVE||!S.pos.length)return;try{const r=await(await jf('/api/prices?a='+S.pos.map(p=>p.t.addr).join(','))).json();S.px=Date.now();S.pos.forEach(p=>{const v=r[p.t.addr]/p.t.p0;if(isFinite(v)&&v>0){p.t.price=v;(p.t.hist=p.t.hist||[1]).push(v);if(p.t.hist.length>240)p.t.hist.shift()}})}catch(e){}}
@@ -86,7 +92,7 @@ function exits(){
 }
 async function tk2(){
  if(!LIVE)exits();
- const t=LIVE?await nextTok():gen();if(!t){S.chip='SCANNING';S.vd=LIVE?`waiting for new pools · ${Q.length} queued · next check in ${Math.max(0,Math.ceil((5000-(Date.now()-lastFresh))/1000))}s`:'scanning for new pairs…';S.eq.push(equity());render();return}S.n++;t.id=t.id||t.sym+'#'+S.n;TOK[t.id]=t;let stop=-1;
+ const t=LIVE?await nextTok():gen();if(!t){S.chip='SCANNING';S.vd=LIVE?`waiting for new pools · ${Q.length} queued · next check in ${Math.max(0,Math.ceil((5000-(Date.now()-lastFresh))/1000))}s`:'scanning for new pairs…';S.eq.push(equity());if(S.eq.length>200)S.eq.shift();mark();render();return}S.n++;t.id=t.id||t.sym+'#'+S.n;TOK[t.id]=t;let stop=-1;
  for(let i=0;i<AGENTS.length;i++){if(V.off.includes(AGENTS[i].k)){S.st[i].n='switched off';(t.chk=t.chk||[]).push([AGENTS[i].name,true,'switched off, not checked']);continue}const o=AGENTS[i].run(t);S.st[i].n=o.note;(t.chk=t.chk||[]).push([AGENTS[i].name,o.ok,o.note]);(S.st[i].h=S.st[i].h||[]).unshift({ok:o.ok,n:o.note,s:t.sym,id:t.id});if(S.st[i].h.length>10)S.st[i].h.pop();if(o.ok)S.st[i].p++;else{S.st[i].f++;stop=i;break}}
  S.st.forEach((x,i)=>x.s=stop<0||i<stop?'pass':i===stop?'veto':'idle');
  const ok=stop<0;
@@ -96,7 +102,7 @@ async function tk2(){
   S.vd=`${t.sym} passed ${AGENTS.filter(a=>!V.off.includes(a.k)).length} agents → bought ${$(sz)}`}
  else{S.filt++;S.vd=`${t.sym} stopped by ${AGENTS[stop].name}: ${S.st[stop].n}`;S.chip='FILTERED '+t.sym}
  S.chips.unshift({id:t.id,sym:t.sym,txt:ok?'entered':'stopped · '+AGENTS[stop].name.toLowerCase(),ok});S.chips=S.chips.slice(0,4);
- S.log=S.log.slice(0,40);S.eq.push(equity());if(S.eq.length>200)S.eq.shift();
+ S.log=S.log.slice(0,40);S.eq.push(equity());if(S.eq.length>200)S.eq.shift();mark();
  if(!AT){render();fly(stop,t.sym)}
 }
 
@@ -107,10 +113,10 @@ function persist(){if(!R_)return;try{trim();fs.writeFileSync(FILE+'.tmp',JSON.st
 function restore(){if(!fs.existsSync(FILE))return;try{const d=JSON.parse(fs.readFileSync(FILE,'utf8'));R_=d.run;S=d.S;cfg=d.cfg;V.off=d.off;TOK=d.tok;seenP=new Set(d.seen);S.pos.forEach(p=>{TOK[p.t.id]=p.t});T0=R_.t0;console.log('restored run',R_.id,R_.active?'(running)':'(stopped)')}catch(e){console.error('State file is damaged, not starting over it:',e.message);process.exit(1)}}
 const track=()=>{const e=equity();R_.stats.hi=Math.max(R_.stats.hi,e);R_.stats.lo=Math.min(R_.stats.lo,e)};
 function scan(){if(ticking||!R_||!R_.active||Date.now()>=R_.until)return;ticking=tk2().then(track).catch(e=>{lastError=e.message;console.error(e)}).finally(()=>{ticking=null})}
-function prices(){if(pricing||!R_||!R_.active||!S.pos.length)return;pricing=(async()=>{const before=S.px;await refresh();if(S.px===before)return;exits();S.eq[S.eq.length-1]=equity();track()})().catch(e=>{lastError=e.message;console.error(e)}).finally(()=>{pricing=null})}
+function prices(){if(pricing||!R_||!R_.active||!S.pos.length)return;pricing=(async()=>{const before=S.px;await refresh();if(S.px===before)return;exits();S.eq[S.eq.length-1]=equity();mark();track()})().catch(e=>{lastError=e.message;console.error(e)}).finally(()=>{pricing=null})}
 function summary(){const most=S.st.map((x,i)=>[x.f,AGENTS[i].name]).sort((a,b)=>b[0]-a[0])[0],k=R_.stats;
  return{id:R_.id,name:R_.name,active:R_.active,t0:R_.t0,until:R_.until,stoppedAt:R_.stoppedAt||null,now:Date.now(),startEquity:k.startEquity,equity:equity(),coins:S.n-k.n,bought:S.ent-k.ent,wins:k.wins,losses:k.losses,best:k.best,worst:k.worst,hi:k.hi,lo:k.lo,stopped:most&&most[0]?most[1]+' · '+most[0]:null,open:S.pos.map(p=>({sym:p.t.sym,pct:(p.t.price/p.entry-1)*100})),lastOk,lastError}}
-const data=()=>{trim();return{s:{cash:S.cash,real:S.real,pos:S.pos,closed:S.closed.slice(0,200),eq:S.eq,fees:S.fees,exits:S.exits,ent:S.ent,filt:S.filt,n:S.n,chips:S.chips},tok:TOK}};
+const data=()=>{trim();return{s:{cash:S.cash,real:S.real,pos:S.pos,closed:S.closed.slice(0,200),eq:S.eq,hist:S.hist,pk:S.pk,dd:S.dd,fees:S.fees,exits:S.exits,ent:S.ent,filt:S.filt,n:S.n,chips:S.chips},tok:TOK}};
 function start(b){
  const num=x=>typeof x==='number'&&isFinite(x);
  if(typeof b.id!=='string'||!num(b.hours)||b.hours<=0||b.hours>168||!num(b.start)||b.start<=0||!b.cfg||Object.keys(D).some(k=>!num(b.cfg[k])))throw{code:400,msg:'The dashboard sent incomplete settings.'};
@@ -118,7 +124,7 @@ function start(b){
  if(d&&(!num(d.cash)||!Array.isArray(d.pos)||!Array.isArray(d.closed)||!Array.isArray(d.eq)||d.pos.some(p=>!p||!p.t||!p.t.addr)))throw{code:400,msg:'This account holds data that is not from live mode.'};
  cfg={...D,...b.cfg,start:b.start};V.off=Array.isArray(b.off)?b.off.filter(k=>k!=='K'):[];
  S=fresh(b.start);TOK={};Q=[];seenP=new Set();lastPools=lastFresh=0;
- if(d){Object.assign(S,d);for(const k in b.data.tok||{})TOK[k]=b.data.tok[k];S.pos.forEach(p=>{TOK[p.t.id]=p.t;seenP.add(p.t.addr)});S.closed.forEach(x=>seenP.add(x.id))}
+ if(d){Object.assign(S,d);if(!d.hist)S.hist=[];for(const k in b.data.tok||{})TOK[k]=b.data.tok[k];S.pos.forEach(p=>{TOK[p.t.id]=p.t;seenP.add(p.t.addr)});S.closed.forEach(x=>seenP.add(x.id))}
  T0=Date.now();lastError='';lastOk=0;const e=equity();
  R_={id:b.id,name:String(b.name||'Account').slice(0,24),active:true,t0:T0,until:T0+b.hours*36e5,stats:{startEquity:e,n:S.n,ent:S.ent,wins:0,losses:0,best:null,worst:null,hi:e,lo:e}};
  persist();console.log('started run',R_.id,'for',b.hours,'h')}
