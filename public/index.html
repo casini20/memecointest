@@ -213,7 +213,7 @@ dialog select{display:block;width:100%;margin-top:6px;background:var(--bg)}
 .pft b{display:block;font-weight:500;font-size:15px}
 .pfe{position:absolute;left:0;right:70px;top:22%;text-align:center;color:var(--mu);pointer-events:none;padding:0 16px}
 .pfe b{display:block;color:var(--tx);font-weight:500;margin-bottom:2px}
-.pfg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--ln);border-top:1px solid var(--ln)}
+.pfg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--ln);border-top:1px solid var(--ln)}
 .pfg>div{background:var(--sf);padding:14px clamp(16px,2vw,28px);min-width:0}
 .pfg small{display:block;font:500 10.5px "IBM Plex Mono",monospace;letter-spacing:.16em;text-transform:uppercase;color:var(--mu)}
 .pfg b{display:block;font-weight:400;font-size:22px;margin:4px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -224,8 +224,8 @@ dialog select{display:block;width:100%;margin-top:6px;background:var(--bg)}
 .pfbar{display:flex;gap:2px;height:8px;border-radius:99px;overflow:hidden;background:var(--ln);margin:10px 0 8px}
 .pfr{display:grid;grid-template-columns:10px minmax(0,1fr) 70px 100px;gap:12px;align-items:center;padding:7px 0;border-top:1px solid var(--ln);font-size:13px}
 .pfr i{width:8px;height:8px;border-radius:50%}.pfr span{text-align:right}
-.trd .rtl{flex:none;min-height:0;max-height:440px}
-@media(max-width:900px){.pfg{grid-template-columns:1fr 1fr}}
+.trd .rtl{max-height:none}
+@media(max-width:960px){.trd .rtl{min-height:0;max-height:440px}}
 @media(max-width:640px){.pfw{height:230px;margin-left:14px;margin-right:14px}.pfh,.pfx{padding-left:14px;padding-right:14px}.pfg>div{padding:12px 14px}.pfg b{font-size:18px}.pfc,.pfc .seg{width:100%}.perf .seg button{padding:7px 4px}}
 </style>
 </head>
@@ -255,6 +255,7 @@ dialog select{display:block;width:100%;margin-top:6px;background:var(--bg)}
 </section>
 <section class="sec opn"><p class="ey"><span>Open positions</span><span id="po"></span></p><div class="thead lbl"><span>Coin</span><span>Side</span><span>Invested · P&amp;L</span><span>Return</span></div><div id="pos"></div></section>
 </div>
+<div class="duo">
 <section class="sec perf" aria-label="Performance">
   <div class="pfh">
     <div><h2>Performance</h2><div class="pfv"><b id="pfv">$0</b><span class="pfd mu" id="pfd"></span></div><span class="pfs" id="pfs"></span></div>
@@ -269,6 +270,7 @@ dialog select{display:block;width:100%;margin-top:6px;background:var(--bg)}
   <div class="pfx" id="pfx"></div>
 </section>
 <section class="sec trd"><p class="ey"><span>Recent trades</span><span id="rt"></span></p><div id="log" class="rtl"></div></section>
+</div>
 </main>
 <p class="note">Everything here is simulated: tokens, prices and rugs are randomly generated, with a fee on each side. It does not connect to any wallet or exchange, and results here say nothing about real markets.</p>
 <dialog id="dlg"><div id="dlgb"></div></dialog>
