@@ -195,6 +195,11 @@ input[type=range]::-webkit-slider-thumb{background:var(--ac)}input[type=range]::
 .row{grid-template-columns:minmax(0,1fr) auto auto}}
 .fu,.fd{animation:none}
 .chips{background:var(--sf);gap:0}.chips .cp{box-shadow:1px 0 0 var(--ln),0 1px 0 var(--ln)}
+.away{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.88);display:flex;overflow:auto;padding:calc(20px + env(safe-area-inset-top,0px)) 16px calc(20px + env(safe-area-inset-bottom,0px))}
+.awb{margin:auto;width:min(520px,100%);background:var(--sf);border:1px solid var(--ln2);border-radius:18px;padding:28px;outline:none}
+.awb h2{margin:8px 0 4px;font-weight:300;font-size:42px;letter-spacing:-.02em}.awb p{margin:6px 0}.awb .dg{border-radius:10px;overflow:hidden}
+dialog select{display:block;width:100%;margin-top:6px;background:var(--bg)}
+@media(max-width:640px){.ct{width:100%}.ct .sel{order:-1;flex:1 1 100%}.awb{padding:20px}}
 </style>
 </head>
 <body>
@@ -202,7 +207,7 @@ input[type=range]::-webkit-slider-thumb{background:var(--ac)}input[type=range]::
   <h1>Agent Sandbox</h1>
   <div class="sub"><span class="lv" id="lv"></span><span id="st">running</span><span class="mono" id="clk">00:00:00</span></div>
   <span class="sp"></span><span class="chip" id="chip">READY</span><em class="bd">paper · simulated</em>
-  <div class="ct"><button id="run" class="ib p"></button><div class="sel"><span class="av" id="av">M</span><select id="acc" aria-label="Account"></select><svg class="cv" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></div><span class="sp"></span><button id="nacc" class="ib" title="New account"></button><button id="rst" class="ib" title="Reset this account"></button><button id="dacc" class="ib dg-del" title="Delete this account"></button></div>
+  <div class="ct"><button id="run" class="ib p"></button><button id="awbtn" class="ib" title="Away run"></button><div class="sel"><span class="av" id="av">M</span><select id="acc" aria-label="Account"></select><svg class="cv" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></div><span class="sp"></span><button id="nacc" class="ib" title="New account"></button><button id="rst" class="ib" title="Reset this account"></button><button id="dacc" class="ib dg-del" title="Delete this account"></button></div>
 </header>
 <main>
 <section class="sec sbx" id="sbx" aria-label="Agent sandbox">
@@ -272,9 +277,10 @@ function step(t){t.life++;let m;
  t.price*=Math.max(.02,1+m)}
 const clock=()=>{const s=LIVE?Math.floor((Date.now()-T0)/1000):S.n*45;return[Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(x=>String(x).padStart(2,'0')).join(':')};
 const hm=()=>clock().slice(0,5);
+let AT=0;
 function close(p,why){
  const val=p.sh*p.t.price*(1-cfg.fee/100);S.fees+=p.sh*p.t.price*cfg.fee/100;S.cash+=val;
- const pnl=val-p.cost;S.closed.unshift({id:p.t.id,sym:p.t.sym,pnl,pct:(val/p.cost-1)*100,why,dur:Date.now()-p.t0});S.exits++;S.real+=pnl;NV.close(S.closed[0],p);S.pos=S.pos.filter(x=>x!==p);
+ const pnl=val-p.cost;S.closed.unshift({id:p.t.id,sym:p.t.sym,pnl,pct:(val/p.cost-1)*100,why,dur:(AT||Date.now())-p.t0});S.exits++;S.real+=pnl;if(!AT)NV.close(S.closed[0],p);S.pos=S.pos.filter(x=>x!==p);
  S.log.unshift({t:hm(),ty:'EXIT',sym:p.t.sym,why,amt:sg(pnl),cl:pnl>=0?'up':'dn',fresh:1});S.chip='TRADE CLOSED · LOGGED '+p.t.sym}
 async function refresh(){if(!LIVE||!S.pos.length)return;try{const r=await(await jf('/api/prices?a='+S.pos.map(p=>p.t.addr).join(','))).json();S.px=Date.now();S.pos.forEach(p=>{const v=r[p.t.addr]/p.t.p0;if(isFinite(v)&&v>0){p.t.price=v;(p.t.hist=p.t.hist||[1]).push(v);if(p.t.hist.length>240)p.t.hist.shift()}})}catch(e){}}
 async function nextTok(){try{
@@ -291,7 +297,7 @@ async function nextTok(){try{
 }catch(e){return null}}
 async function tick(){if(busy&&Date.now()-busyAt<25000)return;busy=1;busyAt=Date.now();try{await tk2()}catch(e){console.error(e);g('vd').textContent='error: '+(e&&e.message)}finally{busy=0}}
 let fastBusy=0;
-async function fastPrices(){if(!LIVE||!running||fastBusy)return;g('clk').textContent=clock();if(!S.pos.length){if(DR)renderDr();return}fastBusy=1;try{await refresh();const n=S.closed.length;exits();S.eq[S.eq.length-1]=equity();LITE=S.closed.length===n;render();if(DR)renderDr()}catch(e){console.error(e)}finally{LITE=false;fastBusy=0}}
+async function fastPrices(){if(!LIVE||!running||fastBusy||(ACC&&acc().away))return;g('clk').textContent=clock();if(!S.pos.length){if(DR)renderDr();return}fastBusy=1;try{await refresh();const n=S.closed.length;exits();S.eq[S.eq.length-1]=equity();LITE=S.closed.length===n;render();if(DR)renderDr()}catch(e){console.error(e)}finally{LITE=false;fastBusy=0}}
 function exits(){
  [...S.pos].forEach(p=>{if(!LIVE){step(p.t);(p.t.hist=p.t.hist||[1]).push(p.t.price)}p.age++;const r=p.t.price/p.entry-1;p.peak=Math.max(p.peak,p.t.price);let w=null;
   if(p.t.price<p.entry*.25)w='rug, price down 75%+';else if(r*100>=cfg.tp)w='take profit hit';else if(r*100<=-cfg.sl)w=`stop ${cfg.sl}% hit`;
@@ -305,13 +311,13 @@ async function tk2(){
  S.st.forEach((x,i)=>x.s=stop<0||i<stop?'pass':i===stop?'veto':'idle');
  const ok=stop<0;
  if(ok){const sz=equity()*cfg.sizePct/100,fee=sz*cfg.fee/100;S.cash-=sz;S.fees+=fee;S.ent++;S.size=sz;
-  t.p0=t.px;S.pos.push({t,t0:Date.now(),entry:1,sh:sz-fee,cost:sz,peak:1,age:0,slip:R(.6,2.4)});
+  t.p0=t.px;S.pos.push({t,t0:AT||Date.now(),entry:1,sh:sz-fee,cost:sz,peak:1,age:0,slip:R(.6,2.4)});
   S.log.unshift({t:hm(),ty:'ENTER',sym:t.sym,why:`score ${t.score??'off'} · vol x${t.vol.toFixed(1)} · ${t.smart} smart wallets`,amt:`size ${cfg.sizePct}%`,cl:'mu',fresh:1});S.chip='ENTERED · LOGGED '+t.sym;
   S.vd=`${t.sym} passed ${AGENTS.filter(a=>!V.off.includes(a.k)).length} agents → bought ${$(sz)}`}
  else{S.filt++;S.vd=`${t.sym} stopped by ${AGENTS[stop].name}: ${S.st[stop].n}`;S.chip='FILTERED '+t.sym}
  S.chips.unshift({id:t.id,sym:t.sym,txt:ok?'entered':'stopped · '+AGENTS[stop].name.toLowerCase(),ok});S.chips=S.chips.slice(0,4);
  S.log=S.log.slice(0,40);S.eq.push(equity());if(S.eq.length>200)S.eq.shift();
- render();fly(stop,t.sym);
+ if(!AT){render();fly(stop,t.sym)}
 }
 function fly(stop,sym){NV.fire(stop,sym)}
 function tween(to){const id=++twId,from=shown,t0=performance.now();(function f(t){if(id!==twId)return;const k=Math.min(1,(t-t0)/500);shown=from+(to-from)*k;g('bal').textContent=$(shown);if(k<1)requestAnimationFrame(f)})(t0)}
@@ -338,9 +344,9 @@ function render(){
  g('rt').textContent=S.closed.length+' closed';save();
  g('log').innerHTML=S.closed.length?S.closed.slice(0,14).map(x=>`<div class="rt" data-id="${esc(x.id)}"><span><b>${esc(x.sym)}</b><small class="mu">${esc(x.why)} · held ${dur(x.dur)}</small></span><span class="pill ${x.pnl>=0?'out':'ls'}">${x.pct>=0?'+':''}${x.pct.toFixed(1)}%</span><b class="big ${x.pnl>=0?'up':'dn'}">${sg(x.pnl)}</b></div>`).join(''):'<div class="empty">No closed trades yet. Results show here with their P&amp;L.</div>';
 }
-let lg=0;function loop(){const my=++lg;(async function go(){while(my===lg){if(running)await tick();await new Promise(r=>setTimeout(r,LIVE?Math.max(Q.length?120:600,V.pace*1000):V.pace*1000))}})()}
+let lg=0;function loop(){const my=++lg;(async function go(){while(my===lg){if(running&&!(ACC&&acc().away))await tick();await new Promise(r=>setTimeout(r,LIVE?Math.max(Q.length?120:600,V.pace*1000):V.pace*1000))}})()}
 /* ---- sandbox view settings (saved in this browser) ---- */
-const VD={theme:'dark',layout:'circle',style:'robot',lines:'straight',height:660,size:100,hop:130,pace:1.2,grid:true,labels:true,stats:true,bubbles:false,fx:true,flow:true,tokens:true,holdings:false,history:false,off:[]};
+const VD={theme:'dark',layout:'circle',style:'robot',lines:'straight',height:660,size:100,hop:130,pace:1.2,grid:true,labels:true,stats:true,bubbles:false,fx:true,flow:true,tokens:true,watched:true,history:false,off:[]};
 const VK='agentdesk:view:v2';
 let V={...VD,off:[]};try{const s=JSON.parse(localStorage.getItem(VK));if(s)V={...V,...s,off:Array.isArray(s.off)?s.off:[]}}catch(e){}
 const saveV=()=>{try{localStorage.setItem(VK,JSON.stringify(V))}catch(e){}};
@@ -366,13 +372,13 @@ const ripple=(x,y,max,w)=>{if(V.fx&&!RM)RP.push({x,y,r:R0,max,l:1,w:w||1})};
 const text=(x,y,s)=>{if(V.fx&&W>=640)TX.splice(0,TX.length,{x,y,s,l:1})};
 const short=s=>{s=String(s);const m=W<640?22:34;return s.length>m?s.slice(0,m-1)+'…':s};
 const off=n=>n.ag&&V.off.includes(n.ag.k);
-const sub=n=>n.ag?(off(n)?'off':`${S.st[n.i].p} ✓  ${S.st[n.i].f} ✕`):n.id==='in'?S.n+' seen':n.id==='core'?S.ent+' bought':n.id==='exit'?S.exits+' exits':n.id==='watch'?S.pos.length+' open':S.closed.length+' closed';
+const sub=n=>n.ag?(off(n)?'off':`${S.st[n.i].p} ✓  ${S.st[n.i].f} ✕`):n.id==='in'?S.n+' seen':n.id==='core'?S.ent+' bought':n.id==='exit'?S.exits+' exits':n.id==='watch'?(S.pos.length?'checking '+S.pos.length+(S.pos.length>1?' coins':' coin'):'no coins'):S.closed.length+' closed';
 const mode=()=>W<640?'s':W<1000?'m':'l';
 function defaults(){const P={},m=mode(),seq=['in',...AGENTS.map((_,i)=>'a'+i),'core'],w=W||1,h=H||1;
- if(V.layout==='circle'){const s=m==='s',cy=s?.49:.485,R=Math.max(90,s?Math.min(w*.37,h*.29):Math.min((h-170)/1.85,w*.34));
+ if(V.layout==='circle'){const s=m==='s',cy=s?.4:.485,R=Math.max(90,s?Math.min(w*.37,h*.23):Math.min((h-170)/1.85,w<1200?w*.235:w*.34));
   AGENTS.forEach((_,i)=>{const a=(-112.5+i*360/AGENTS.length)*Math.PI/180;P['a'+i]=[.5+Math.cos(a)*R/w,cy+Math.sin(a)*R/h]});P.core=[.5,cy];
-  if(s)Object.assign(P,{in:[.13,.07],exit:[.5,.9],watch:[.14,.9],vault:[.86,.9]});
-  else{const l=clamp((w/2-R-230)/w,.07,.4),r=clamp((w/2+R+230)/w,.6,.93),dy=R*.78/h;Object.assign(P,{in:[l,cy-dy],exit:[r,cy],watch:[r,cy-dy],vault:[r,cy+dy]})}
+  if(s)Object.assign(P,{in:[.13,.06],exit:[.5,.7],watch:[.5,.87],vault:[.85,.7]});
+  else{const l=clamp((w/2-R-230)/w,.07,.4),r=clamp((w/2+R+230)/w,.6,.855),dy=R*.78/h;Object.assign(P,{in:[l,cy-dy],exit:[r,.63],watch:[r,.28],vault:[r,.87]})}
   return P}
  const cols=m==='s'?3:5;
  if(m==='l'&&V.layout==='pipeline'){seq.forEach((id,i)=>P[id]=[.05+i*.1,.36]);Object.assign(P,{exit:[.75,.7],watch:[.55,.7],vault:[.95,.7]});return P}
@@ -430,24 +436,35 @@ function flights(t){for(let i=FL.length-1;i>=0;i--){const f=FL[i],el=t-f.t0,m=f.
  if(V.fx)f.tr.forEach((p,j)=>{cx.fillStyle=hexa('#f5bd4f',j/f.tr.length*.5);cx.beginPath();cx.arc(p[0],p[1],1+j*.2,0,6.283);cx.fill()});
  cx.fillStyle='#f5bd4f';cx.shadowColor='#f5bd4f';cx.shadowBlur=12;cx.beginPath();cx.arc(x,y,6,0,6.283);cx.fill();cx.shadowBlur=0;
  if(V.tokens){cx.font=font(500,10.5,true);const w=cx.measureText(f.sym).width+14;cx.fillStyle=C.body;cx.strokeStyle='#f5bd4f';cx.lineWidth=1;rr(cx,x-w/2,y-R0-24,w,19,9);cx.fill();cx.stroke();cx.fillStyle=C.fg;cx.textAlign='center';cx.fillText(f.sym,x,y-R0-11)}}}
-function holdings(){if(!V.holdings||!S.pos.length)return;const w=by.watch,sm=W<640,per=sm?2:Math.min(6,S.pos.length),cw=sm?56:68,bw=cw-6;
- const rows=Math.ceil(S.pos.length/per),span=per*cw,left=clamp(w.x-span/2,4,Math.max(4,W-span-4)),below=w.y+R0+54,top=below+rows*38<H?below:Math.max(4,w.y-R0-24-rows*38);
- S.pos.forEach((p,i)=>{const x=left+(i%per)*cw+3,y=top+Math.floor(i/per)*38,r=(p.t.price/p.entry-1)*100,up=r>=0;p._x=x+bw/2;p._y=y+16;
-  cx.fillStyle=C.body;rr(cx,x,y,bw,32,7);cx.fill();cx.strokeStyle=up?C.up:C.dn;cx.lineWidth=1;cx.stroke();
-  cx.fillStyle=up?C.up:C.dn;cx.textAlign='center';cx.font=font(600,9.5,true);cx.fillText(String(p.t.sym).replace('$','').slice(0,6),x+bw/2,y+13);cx.font=font(400,9.5,true);cx.fillText((up?'+':'')+r.toFixed(1)+'%',x+bw/2,y+26);
-  HIT.push({x:x+bw/2,y:y+16,r:22,t:'pos',p})})}
+/* n evenly spaced points on an arc that leaves the watcher's name (below) free */
+function arc(n,rx,ry){const P=[],L=[0];for(let i=0;i<=120;i++){const a=(128+i*284/120)*Math.PI/180;P.push([Math.cos(a)*rx,Math.sin(a)*ry]);if(i)L.push(L[i-1]+Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]))}
+ return Array.from({length:n},(_,k)=>{const d=L[120]*(n>1?k/(n-1):.5);let i=0;while(i<120&&L[i]<d)i++;return P[i]})}
+function watched(t){if(!V.watched||!S.pos.length)return;const w=by.watch,n=S.pos.length,sm=W<640;
+ const cr=clamp(R0*(n>7?.82:n>5?.95:1.08),17,27),right=Math.max(...AGENTS.map((_,i)=>by['a'+i].x));
+ let rx=sm?W*.33:Math.min(R0*5,W-w.x-cr-6);if(!sm&&V.layout==='circle')rx=Math.min(rx,w.x-right-R0-cr-8);rx=Math.max(rx,cr*2.3);const ry=sm?R0*3.6:rx<90?R0*5.2:R0*3.9;
+ const spots=arc(n,rx,ry);
+ S.pos.forEach((p,i)=>{const still=RM,fx=still?0:Math.sin(t/900+i*1.9)*3,fy=still?0:Math.cos(t/760+i*2.6)*3;
+  if(p._b==null)p._b=t;const k=ease(clamp((t-p._b)/800,0,1)),tx=clamp(w.x+spots[i][0]+fx,cr+4,W-cr-4),ty=clamp(w.y+spots[i][1]+fy,cr+4,H-cr-4),c=by.core,x=c.x+(tx-c.x)*k,y=c.y+(ty-c.y)*k;
+  const r=(p.t.price/p.entry-1)*100,up=r>=0,col=up?C.up:C.dn;
+  cx.setLineDash([3,4]);cx.beginPath();cx.moveTo(w.x,w.y);cx.lineTo(x,y);cx.strokeStyle=hexa(col,.45);cx.lineWidth=1;cx.stroke();cx.setLineDash([]);
+  if(!still){const u=(t/1100+i*.37)%1;cx.beginPath();cx.arc(w.x+(x-w.x)*u,w.y+(y-w.y)*u,2.2,0,6.283);cx.fillStyle=EXTRA.watch;cx.fill()}
+  const gl=cx.createRadialGradient(x,y,cr*.7,x,y,cr*1.7);gl.addColorStop(0,hexa(col,.3));gl.addColorStop(1,hexa(col,0));cx.fillStyle=gl;cx.beginPath();cx.arc(x,y,cr*1.7,0,6.283);cx.fill();
+  cx.beginPath();cx.arc(x,y,cr,0,6.283);cx.fillStyle=C.body;cx.fill();cx.fillStyle=hexa(col,.14);cx.fill();cx.strokeStyle=col;cx.lineWidth=2;cx.stroke();
+  cx.textAlign='center';cx.fillStyle=C.fg;cx.font=font(600,cr*.36,true);cx.fillText(String(p.t.sym).replace('$','').slice(0,6),x,y-cr*.1);
+  const pc=(up?'+':'')+r.toFixed(Math.abs(r)>=100?0:1)+'%';cx.fillStyle=col;cx.font=font(600,cr*.43,true);cx.fillText(pc,x,y+cr*.45);
+  p._x=x;p._y=y;HIT.unshift({x,y,r:cr+3,t:'pos',p})})}
 function history(){if(!V.history)return;const h=by.vault,list=S.closed.slice(0,24),per=8,gp=13,left=clamp(h.x-per*gp/2,4,W-per*gp-4),below=h.y+R0+56,top=below+3*gp<H?below:h.y-R0-18-3*gp;
  list.forEach((c,i)=>{const x=left+(i%per)*gp+2,y=top+Math.floor(i/per)*gp;cx.fillStyle=c.pnl>0?C.up:C.dn;cx.fillRect(x,y,8,8);HIT.push({x:x+4,y:y+4,r:7,t:'note',c})})}
 function fxs(dt){RP.forEach(r=>{r.r+=(r.max-r.r)*.07*dt/16;r.l-=dt/700;cx.strokeStyle=rgba(r.l*.7);cx.lineWidth=r.w;cx.beginPath();cx.arc(r.x,r.y,r.r,0,6.283);cx.stroke()});
  TX.forEach(x=>{x.y-=.3*dt/16;x.l-=dt/1600;cx.globalAlpha=clamp(x.l*1.6,0,1);cx.font=font(600,13,true);cx.textAlign='center';cx.lineWidth=4;cx.strokeStyle=C.bg;cx.strokeText(x.s,x.x,x.y);cx.fillStyle=x.s[0]==='-'?C.dn:C.up;cx.fillText(x.s,x.x,x.y);cx.globalAlpha=1});
  [RP,TX].forEach(a=>{for(let i=a.length-1;i>=0;i--)if(a[i].l<=0)a.splice(i,1)})}
 function frame(t){requestAnimationFrame(frame);if(document.hidden||!W||!S)return;const dt=Math.min(50,T?t-T:16);T=t;cx.clearRect(0,0,W,H);HIT.length=0;
- N.forEach(n=>n.fl=Math.max(0,n.fl-dt/500));edges(t,dt);fxs(dt);nodes(t);holdings();history();flights(t);bubble(t)}
+ N.forEach(n=>n.fl=Math.max(0,n.fl-dt/500));edges(t,dt);fxs(dt);nodes(t);history();watched(t);flights(t);bubble(t)}
 const pt=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}},hitAt=p=>HIT.find(h=>Math.hypot(h.x-p.x,h.y-p.y)<h.r)||null;
 function tipHtml(h){if(h.t==='pos'){const p=h.p,r=(p.t.price/p.entry-1)*100;return`<b>${esc(p.t.sym)}</b> open · ${r>=0?'+':''}${r.toFixed(2)}%<br><span class="mu">click for details</span>`}
  if(h.t==='note')return`<b>${esc(h.c.sym)}</b> ${sg(h.c.pnl)}<br><span class="mu">${esc(h.c.why)} · click for details</span>`;
  return`<b>${esc(h.n.name.toUpperCase())}</b><br><span class="mu">click for info · drag to move</span>`}
-function apply(){theme();document.documentElement.dataset.theme=V.theme;const w=g('nvw');w.style.setProperty('--sbh',(W&&cv.getBoundingClientRect().width<640?Math.max(620,V.height):V.height)+'px');w.classList.toggle('grid',V.grid);if(!V.fx){RP.length=0;TX.length=0}if(!V.bubbles)say=null;size()}
+function apply(){theme();document.documentElement.dataset.theme=V.theme;const w=g('nvw');w.style.setProperty('--sbh',(W&&cv.getBoundingClientRect().width<640?Math.max(720,V.height):V.height)+'px');w.classList.toggle('grid',V.grid);if(!V.fx){RP.length=0;TX.length=0}if(!V.bubbles)say=null;size()}
 return{
  init(){mk('in','New coins','IN');AGENTS.forEach((a,i)=>mk('a'+i,a.name.toLowerCase(),String(i+1),{i,ag:a}));
   mk('core','Decision maker','★');mk('exit','Exits','EX');mk('watch','Watchers','W');mk('vault','History','H');
@@ -481,7 +498,7 @@ function drawStudio(){g('studio').innerHTML=
  `<div class="grp"><span class="lbl">Appearance</span>${seg('theme','Theme',[['dark','Dark'],['light','Light']])}${seg('style','Agent shape',[['robot','Robots'],['ring','Circle'],['square','Square'],['hex','Hexagon']])}${rng('size','Agent size')}</div>
  <div class="grp"><span class="lbl">Layout</span>${seg('layout','Arrangement',[['circle','Circle'],['pipeline','Pipeline'],['grid','Grid']])}${seg('lines','Connections',[['straight','Straight'],['curved','Curved']])}${rng('height','Sandbox height')}</div>
  <div class="grp"><span class="lbl">Motion</span>${rng('hop','Signal speed')}${rng('pace','Pause between coins')}<div class="tgs">${tg('flow','Moving lines')}${tg('fx','Effects')}</div></div>
- <div class="grp"><span class="lbl">Show</span><div class="tgs">${tg('grid','Grid')}${tg('labels','Names')}${tg('stats','Scores')}${tg('bubbles','Stop reasons')}${tg('tokens','Coin tags')}${tg('holdings','Open positions')}${tg('history','Trade history')}</div><p class="hint">Settings are saved in this browser.</p><button class="ib" id="vreset" style="margin-top:12px">Restore view defaults</button></div>
+ <div class="grp"><span class="lbl">Show</span><div class="tgs">${tg('grid','Grid')}${tg('labels','Names')}${tg('stats','Scores')}${tg('bubbles','Stop reasons')}${tg('tokens','Coin tags')}${tg('watched','Watched coins')}${tg('history','Trade history')}</div><p class="hint">Settings are saved in this browser.</p><button class="ib" id="vreset" style="margin-top:12px">Restore view defaults</button></div>
  <div class="grp"><span class="lbl">Active agents</span><div class="tgs">${AGENTS.map((a,i)=>`<button class="tg${V.off.includes(a.k)?'':' on'}" data-a="${a.k}" aria-pressed="${!V.off.includes(a.k)}"${a.k==='K'?' disabled title="Always on: protects cash and position limits"':''}>${i+1} ${a.name[0]+a.name.slice(1).toLowerCase()}</button>`).join('')}</div><p class="hint">A switched-off agent lets every coin through, which changes what gets bought. Risk gate stays on.</p></div>`}
 g('studio').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(d.v)V[d.v]=d.o;else if(d.t)V[d.t]=!V[d.t];else if(d.a)V.off=V.off.includes(d.a)?V.off.filter(x=>x!==d.a):[...V.off,d.a];else if(b.id==='vreset')V={...VD,off:[],open:V.open};else return;
@@ -519,7 +536,7 @@ function initStore(){let st=null;try{st=JSON.parse(localStorage.getItem(KEY))}ca
  if(!st||!Array.isArray(st.accounts)||!st.accounts.length){const a={id:'a'+Date.now(),name:'Main account',start:D.start,created:Date.now()};st={accounts:[a],active:a.id,cfg:null}}
  if(!st.accounts.some(a=>a.id===st.active))st.active=st.accounts[0].id;
  ACC=st;cfg={...D,...(st.cfg||{}),start:acc().start};document.querySelectorAll('#cfg input').forEach(i=>{if(cfg[i.dataset.k]!=null)i.value=cfg[i.dataset.k]})}
-function save(force){if(!ACC||!S)return;const now=Date.now();if(!force&&now-lastSave<2000)return;lastSave=now;const a=acc();if(!a)return;
+function save(force){if(!ACC||!S||AT)return;const now=Date.now();if(!force&&now-lastSave<2000)return;lastSave=now;const a=acc();if(!a)return;
  const tok={};S.closed.slice(0,30).forEach(x=>{if(TOK[x.id])tok[x.id]=TOK[x.id]});
  a.data={s:{cash:S.cash,real:S.real,pos:S.pos,closed:S.closed.slice(0,200),eq:S.eq,fees:S.fees,exits:S.exits,ent:S.ent,filt:S.filt,n:S.n,chips:S.chips},tok};ACC.cfg={...cfg};
  try{localStorage.setItem(KEY,JSON.stringify(ACC,(k,v)=>k[0]==='_'?undefined:v))}catch(e){}}
@@ -552,8 +569,74 @@ g('stb').innerHTML=IC.grid+'<span>Sandbox settings</span>';setStudio(V.open===tr
 setMax(false);g('max').onclick=()=>setMax(!g('sbx').classList.contains('max'));
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!g('dr').classList.contains('on')&&g('sbx').classList.contains('max'))setMax(false)},true);
 g('nacc').innerHTML=IC.plus+'<span>New</span>';g('rst').innerHTML=IC.reset+'<span>Reset</span>';g('dacc').innerHTML=IC.trash+'<span>Delete</span>';g('cust').innerHTML=IC.tune+'<span>Trading rules</span>';g('shuf').innerHTML=IC.reset+'<span>Reset layout</span>';g('rst').onclick=openReset;g('nacc').onclick=openNew;g('dacc').onclick=openDel;g('acc').onchange=e=>switchAcc(e.target.value);
+/* ---- away run: the time you were gone is calculated when you return ---- */
+const COIN_S=45; /* one simulated coin per 45 s, the same pace as the sandbox clock */
+let awayBusy=false,awayHidden=0,awayTimer=0;
+const span=ms=>{const m=Math.floor(ms/60000);return m<1?'under a minute':m<60?m+' min':Math.floor(m/60)+' h '+(m%60)+' min'};
+const panel=html=>{let el=g('away');if(!el){document.body.insertAdjacentHTML('beforeend','<div class="away" id="away" role="dialog" aria-modal="true" aria-label="Away run"><div class="awb" id="awb" tabindex="-1"></div></div>');el=g('away');
+  el.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const f=[...el.querySelectorAll('button')];if(!f.length)return;const i=f.indexOf(document.activeElement);e.preventDefault();f[(i+(e.shiftKey?-1:1)+f.length)%f.length].focus()})}
+ g('awb').innerHTML=html;el.hidden=false;document.body.style.overflow='hidden';const root=[...document.body.children].filter(x=>x!==el&&x.tagName!=='SCRIPT');root.forEach(x=>x.inert=true);g('awb').focus()};
+const closePanel=()=>{clearInterval(awayTimer);const el=g('away');if(el)el.hidden=true;document.body.style.overflow='';[...document.body.children].forEach(x=>x.inert=false)};
+const canStore=()=>{try{localStorage.setItem('agentdesk:t','1');const ok=localStorage.getItem('agentdesk:t')==='1';localStorage.removeItem('agentdesk:t');save(true);return ok&&!!localStorage.getItem(KEY)}catch(e){return false}};
+function openAway(){
+ if(!canStore())return dlg('Away run','<p class="mu">This window cannot save data, so a run would be lost. Download the file and open it directly in your browser.</p>','OK',()=>{});
+ if(LIVE)return openLive();
+ dlg('Start an away run',`<p class="mu">You can close the browser. When you open this page again, the time you were away is calculated and you get a summary.</p><p class="mu">About 80 simulated coins per hour, using your current trading rules and active agents.</p><label>Stop after at most<select id="awh"><option value="1">1 hour</option><option value="4">4 hours</option><option value="8" selected>8 hours</option><option value="24">24 hours</option></select></label>`,'Start run',()=>{
+  const h=+g('awh').value;acc().away={t0:Date.now(),hours:h};save(true);showRunning()})}
+function showRunning(){const a=acc().away;if(!a)return;
+ panel(`<span class="lbl">Away run · ${esc(acc().name)}</span><h2>Running</h2><p class="mu">You can close the browser now. Come back whenever you like.</p><div class="dg"><div><small>Time elapsed</small><b id="awe"></b></div><div><small>Coins due</small><b id="awc"></b></div><div><small>Started</small><b>${new Date(a.t0).toLocaleString([],{weekday:'short',hour:'2-digit',minute:'2-digit'})}</b></div><div><small>Stops after</small><b>${a.hours} h</b></div></div><div class="dact"><button class="ib" id="awx">Cancel run</button><button class="ib p" id="awr">See results now</button></div>`);
+ const up=()=>{const el=Math.max(0,Date.now()-a.t0),used=Math.min(el,a.hours*36e5);if(!g('awe'))return;g('awe').textContent=span(used)+(el>=a.hours*36e5?' · finished':'');g('awc').textContent=Math.floor(used/1000/COIN_S)};
+ clearInterval(awayTimer);awayTimer=setInterval(up,1000);up();
+ g('awr').onclick=finishAway;g('awx').onclick=()=>{delete acc().away;save(true);closePanel()}}
+async function finishAway(){const A=acc(),a=A&&A.away;if(!a||awayBusy||LIVE)return;awayBusy=true;clearInterval(awayTimer);
+ while(busy)await new Promise(r=>setTimeout(r,20));
+ const el=Math.max(0,Date.now()-a.t0),used=Math.min(el,a.hours*36e5),n=Math.floor(used/1000/COIN_S);
+ panel('<span class="lbl">Away run</span><h2>Calculating…</h2><p class="mu" id="awp"></p>');
+ const b={eq:equity(),n:S.n,ent:S.ent,filt:S.filt,closed:S.closed.length,stops:S.st.map(x=>x.f)};let hi=b.eq,lo=b.eq;
+ busy=1;busyAt=Infinity;
+ try{for(let i=0;i<n;i++){AT=a.t0+(i+1)*COIN_S*1000;await tk2();const e=equity();hi=Math.max(hi,e);lo=Math.min(lo,e);
+   if(i%100===99){g('awp').textContent=(i+1)+' of '+n+' coins';await new Promise(r=>setTimeout(r,0))}}}
+ catch(err){console.error(err);AT=0;busy=0;busyAt=0;awayBusy=false;delete A.away;reset();panel('<h2>Run failed</h2><p class="mu">Your account is unchanged.</p><div class="dact"><button class="ib p" id="awo">Close</button></div>');g('awo').onclick=closePanel;return}
+ AT=0;delete A.away;S.log.forEach(x=>x.fresh=0);render();save(true);busy=0;busyAt=0;awayBusy=false;
+ const done=S.closed.slice(0,S.closed.length-b.closed),w=done.filter(x=>x.pnl>0).length,end=equity(),d=end-b.eq,best=done.reduce((m,x)=>!m||x.pnl>m.pnl?x:m,null),worst=done.reduce((m,x)=>!m||x.pnl<m.pnl?x:m,null);
+ const st=S.st.map((x,i)=>[x.f-b.stops[i],AGENTS[i].name]).sort((x,y)=>y[0]-x[0])[0],box=(l,v,c='')=>`<div><small>${l}</small><b class="${c}">${v}</b></div>`;
+ panel(`<span class="lbl">While you were away · ${span(used)}${el>used?' (stopped at your '+a.hours+' h limit)':''}</span><h2 class="${d>=0?'up':'dn'}">${sg(d)}</h2><p class="mu">${$(b.eq)} → ${$(end)} · ${d>=0?'+':''}${(d/b.eq*100).toFixed(2)}%${n?'':'. No coins yet: one arrives every '+COIN_S+' seconds.'}</p><div class="dg">${box('Coins checked',S.n-b.n)}${box('Bought',S.ent-b.ent)}${box('Closed · won / lost',done.length+' · <span class="up">'+w+'</span> / <span class="dn">'+(done.length-w)+'</span>')}${box('Still open',S.pos.length)}${box('Best trade',best?esc(best.sym)+' '+sg(best.pnl):'–',best?(best.pnl>=0?'up':'dn'):'')}${box('Worst trade',worst?esc(worst.sym)+' '+sg(worst.pnl):'–',worst?(worst.pnl>=0?'up':'dn'):'')}${box('Highest / lowest balance',$(hi,0)+' / '+$(lo,0))}${box('Stopped most',st&&st[0]?st[1][0]+st[1].slice(1).toLowerCase()+' · '+st[0]:'–')}</div><p class="mu">Simulated results. They say nothing about real markets.</p><div class="dact"><button class="ib p" id="awo">Back to dashboard</button></div>`);
+ g('awo').onclick=closePanel}
+document.addEventListener('visibilitychange',()=>{if(!ACC||!acc().away||acc().away.remote)return;if(document.hidden)awayHidden=Date.now();else if(awayHidden&&Date.now()-awayHidden>=COIN_S*1000)finishAway()});
+g('awbtn').innerHTML='<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg><span>Away run</span>';g('awbtn').onclick=openAway;
+/* ---- live away run: a runner on a server trades while the browser is closed ---- */
+const RK='agentdesk:runner';
+const rcfg=()=>{try{return JSON.parse(localStorage.getItem(RK))||{}}catch(e){return{}}};
+async function runner(path,body,c=rcfg()){const ac=new AbortController(),t=setTimeout(()=>ac.abort(),15000);
+ try{let r;try{r=await fetch(c.url+path,{method:body?'POST':'GET',signal:ac.signal,headers:{Authorization:'Bearer '+c.key,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined})}catch(e){throw new Error('Cannot reach the runner. Check the address and that it is running.')}
+  const j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(j.error||'Runner error '+r.status);e.data=j;throw e}return j}finally{clearTimeout(t)}}
+const note=(title,text)=>{panel(`<span class="lbl">Away run</span><h2>${title}</h2><p class="mu">${esc(text)}</p><div class="dact"><button class="ib p" id="awo">Close</button></div>`);g('awo').onclick=closePanel};
+function openLive(){const c=rcfg();
+ dlg('Start a live away run',`<p class="mu">Your runner keeps paper trading on live data while the browser is closed. See SETUP.md to put it online.</p><label>Runner address<input id="ru" type="url" placeholder="https://your-runner.example.com" value="${esc(c.url||(location.protocol.startsWith('http')?location.origin:''))}"></label><label>Runner key<input id="rk" type="password" autocomplete="off" value="${esc(c.key||'')}"></label><label>Buy new coins for at most<select id="awh"><option value="1">1 hour</option><option value="8" selected>8 hours</option><option value="24">24 hours</option><option value="72">3 days</option><option value="168">7 days</option></select></label>`,'Start run',()=>{
+  startLive({url:g('ru').value.trim().replace(/\/+$/,''),key:g('rk').value},+g('awh').value)})}
+async function startLive(c,hours){if(!/^https?:\/\//.test(c.url)||!c.key)return note('Not started','Enter the runner address (starting with https://) and its key.');
+ try{localStorage.setItem(RK,JSON.stringify(c))}catch(e){}
+ const A=acc(),id='r'+Date.now()+Math.random().toString(36).slice(2,8);
+ /* freeze the account first, so a lost reply cannot leave two copies trading */
+ A.away={remote:true,id,t0:Date.now(),hours};panel('<span class="lbl">Away run</span><h2>Connecting…</h2>');
+ while(busy||fastBusy)await new Promise(r=>setTimeout(r,50));save(true);
+ try{await runner('/start',{id,hours,name:A.name,start:A.start,cfg,off:V.off,data:A.data},c);showLive()}
+ catch(e){try{const s=await runner('/status',null,c);if(s.id===id)return showLive()}catch(_){}delete A.away;save(true);note('Not started',e.message)}}
+function showLive(){const a=acc().away;if(!a)return;clearInterval(awayTimer);let last=null,loading=false;
+ panel(`<span class="lbl">Live away run · ${esc(acc().name)}</span><div id="lvb"><h2>Loading…</h2></div><div class="dact"><button class="ib" id="awx" hidden>Discard run</button><button class="ib p" id="awr">Stop and bring results back</button></div>`);
+ const box=(l,v,c='')=>`<div><small>${l}</small><b class="${c}">${v}</b></div>`,tr=x=>x?esc(x.sym)+' '+sg(x.pnl):'–',cl=x=>x?(x.pnl>=0?'up':'dn'):'';
+ const paint=s=>{const d=s.equity-s.startEquity,stale=s.active&&(!s.lastOk||s.now-s.lastOk>60000);
+  g('lvb').innerHTML=`<h2 class="${d>=0?'up':'dn'}">${sg(d)}</h2><p class="mu">${$(s.startEquity)} → ${$(s.equity)} · running ${span((s.stoppedAt||s.now)-s.t0)}${!s.active?' · stopped':s.now>=s.until?' · time limit reached, only managing open positions':' · you can close the browser'}</p>${stale?`<p class="dn">No live data for over a minute. ${esc(s.lastError||'')}</p>`:''}<div class="dg">${box('Coins checked',s.coins)}${box('Bought',s.bought)}${box('Closed · won / lost',(s.wins+s.losses)+' · <span class="up">'+s.wins+'</span> / <span class="dn">'+s.losses+'</span>')}${box('Still open',s.open.length?s.open.map(p=>esc(p.sym)+' <span class="'+(p.pct>=0?'up':'dn')+'">'+(p.pct>=0?'+':'')+p.pct.toFixed(1)+'%</span>').join('<br>'):'0')}${box('Best trade',tr(s.best),cl(s.best))}${box('Worst trade',tr(s.worst),cl(s.worst))}${box('Highest / lowest balance',$(s.hi,0)+' / '+$(s.lo,0))}${box('Stopped most',s.stopped?esc(s.stopped):'–')}</div><p class="mu">Paper trades only. No wallet is connected.</p>`};
+ const load=async()=>{if(loading||!g('lvb'))return;loading=true;try{const s=await runner('/status');if(acc().away!==a)return;
+   if(s.id!==a.id){g('lvb').innerHTML='<h2>Run not found</h2><p class="mu">The runner no longer has this run. Discard it to keep your account as it was before.</p>';g('awx').hidden=false;g('awr').hidden=true}else{last=s;g('awx').hidden=true;g('awr').hidden=false;paint(s)}}
+  catch(e){if(acc().away!==a)return;if(!last)g('lvb').innerHTML=`<h2>Not connected</h2><p class="mu">${esc(e.message)} Retrying…</p>`;else{paint(last);g('lvb').insertAdjacentHTML('beforeend',`<p class="dn">${esc(e.message)} Showing the last update.</p>`)}g('awx').hidden=false}finally{loading=false}};
+ g('awr').onclick=async()=>{const b=g('awr');b.disabled=true;b.textContent='Stopping…';
+  try{const r=await runner('/stop',{id:a.id}),A=acc();if(A.away!==a)return;clearInterval(awayTimer);A.data=r.data;delete A.away;lastSave=0;reset();save(true);paint(r.summary);b.parentElement.innerHTML='<button class="ib p" id="awo">Back to dashboard</button>';g('awo').onclick=closePanel}
+  catch(e){b.disabled=false;b.textContent='Stop and bring results back';g('awx').hidden=false;g('lvb').insertAdjacentHTML('afterbegin',`<p class="dn">${esc(e.message)}</p>`)}};
+ g('awx').onclick=()=>{if(g('awx').dataset.sure){clearInterval(awayTimer);runner('/stop',{id:a.id}).catch(()=>{});delete acc().away;save(true);closePanel()}else{g('awx').dataset.sure=1;g('awx').textContent='Confirm: lose this run'}};
+ awayTimer=setInterval(load,5000);load()}
 initStore();reset();
-fetch('/api/pools').then(r=>r.json()).then(j=>{if(j&&Array.isArray(j.pools)){LIVE=true;document.querySelector('.bd').textContent='paper · LIVE market data';document.querySelector('.note').textContent='Live mode: new Solana pools from GeckoTerminal, prices from DexScreener, safety data from RugCheck. Trades are paper only and never touch a wallet. Smart money and sentiment are proxies (unique buyers and buy ratio).'}}).catch(()=>{}).finally(()=>{KEY=LIVE?'agentdesk:v1:live':'agentdesk:v1:sim';initStore();reset();loop();setTimeout(tick,300);if(LIVE)setInterval(fastPrices,1000)});
+fetch('/api/pools').then(r=>r.json()).then(j=>{if(j&&Array.isArray(j.pools)){LIVE=true;document.querySelector('.bd').textContent='paper · LIVE market data';document.querySelector('.note').textContent='Live mode: new Solana pools from GeckoTerminal, prices from DexScreener, safety data from RugCheck. Trades are paper only and never touch a wallet. Smart money and sentiment are proxies (unique buyers and buy ratio).'}}).catch(()=>{}).finally(()=>{KEY=LIVE?'agentdesk:v1:live':'agentdesk:v1:sim';initStore();reset();loop();if(acc().away){acc().away.remote?showLive():finishAway()}else setTimeout(tick,300);if(LIVE)setInterval(fastPrices,1000)});
 </script>
 </body>
 </html>

@@ -25,6 +25,23 @@ def dev_age(creator):
     except Exception:
         return None
 
+def is_num(x):
+    if isinstance(x, bool): return False
+    try: return abs(float(x)) < float("inf")
+    except (TypeError, ValueError): return False
+
+def missing(rep):
+    """What a RugCheck report lacks. A coin with gaps is refused, never assumed safe. Mirrored in feeds.js."""
+    m, hold = [], rep.get("topHolders")
+    if not f((rep.get("token") or {}).get("supply")) > 0: m.append("token supply")
+    if "mintAuthority" not in rep or "freezeAuthority" not in rep: m.append("authorities")
+    if not isinstance(rep.get("rugged"), bool): m.append("rug flag")
+    if "risks" not in rep: m.append("risk list")
+    if not isinstance(hold, list) or not hold or not all(is_num(h.get("pct")) for h in hold): m.append("holders")
+    if not is_num(rep.get("creatorBalance")): m.append("creator balance")
+    if not any(is_num((x.get("lp") or {}).get("lpLockedPct")) for x in rep.get("markets") or []): m.append("liquidity lock")
+    return m
+
 class handler(BaseHTTPRequestHandler):
     def do_GET(self):
         mint = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("mint", [""])[0]
@@ -34,6 +51,8 @@ class handler(BaseHTTPRequestHandler):
             req = urllib.request.Request("https://api.rugcheck.xyz/v1/tokens/%s/report" % mint,
                                          headers={"accept": "application/json", "user-agent": "agent-desk"})
             rep = json.load(urllib.request.urlopen(req, timeout=8))
+            gaps = missing(rep)
+            if gaps: raise ValueError("RugCheck data incomplete: " + ", ".join(gaps))
             vaults, locked = set(), []                    # pool vaults are not real holders
             for m in rep.get("markets") or []:
                 vaults |= {m.get("pubkey"), m.get("liquidityA"), m.get("liquidityB")}
