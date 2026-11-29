@@ -9,7 +9,6 @@
 const TUNE={
  minLp:     {f:'lp',     min:true, step:1,   jump:8,    limit:99,   label:'Min LP locked or burned', unit:'%', causes:['liquidity pulled']},
  minLiq:    {f:'liq',    min:true, step:1000,jump:8000, limit:50000,label:'Min liquidity',           unit:'$', causes:['liquidity pulled','price collapse']},
- minAge:    {f:'age',    min:true, step:1,   jump:4,    limit:15,   label:'Min coin age',            unit:' min',causes:['liquidity pulled','price collapse']},
  minHolders:{f:'holders',min:true, step:25,  jump:100,  limit:500,  label:'Min holders',             unit:'',  causes:['holders dumped','price collapse']},
  minScore:  {f:'score',  min:true, step:1,   jump:8,    limit:75,   label:'Min analyst score',       unit:'',  causes:['price collapse']},
  minDevAge: {f:'devAge', min:true, step:1,   jump:5,    limit:14,   label:'Min dev wallet age',      unit:'d', causes:['dev dumped','liquidity pulled']},

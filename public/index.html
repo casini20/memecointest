@@ -291,7 +291,7 @@ dialog select{display:block;width:100%;margin-top:6px;background:var(--bg)}
 <script>
 window.addEventListener('error',e=>{const v=document.getElementById('vd');if(v)v.textContent='script error: '+e.message});window.addEventListener('unhandledrejection',e=>{const v=document.getElementById('vd');if(v)v.textContent='request error: '+(e.reason&&e.reason.message)});
 /* the bot runs on your server (trader.js); this page shows it and controls it. All amounts are in SOL. */
-const D={minLiq:20000,maxTop10:30,minVol:2,minScore:55,tp:40,sl:15,trail:10,maxPos:4,sizePct:5,hold:30,maxDev:5,minLp:90,maxInsPct:10,minDevAge:3,maxBuys:0,dayLoss:0,minAge:5,maxTop1:10,minHolders:100,maxWarns:2,maxInsiders:20,liqDrop:30,learn:1};
+const D={minLiq:20000,maxTop10:30,minVol:2,minScore:55,tp:40,sl:15,trail:10,maxPos:4,sizePct:5,hold:30,maxDev:5,minLp:90,maxInsPct:10,minDevAge:3,maxBuys:0,dayLoss:0,minAge:0,maxTop1:10,minHolders:100,maxWarns:2,maxInsiders:20,liqDrop:30,learn:1};
 let cfg={...D,start:0,fee:0};
 const g=i=>document.getElementById(i);
 const fm=n=>n>=1000?(n/1000).toFixed(n>=1e4?0:1)+'K':Math.round(n);

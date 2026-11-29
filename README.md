@@ -34,7 +34,7 @@ Some hosts do not let web visitors reach your port. A Cloudflare "quick tunnel" 
 Under **Balance** you can switch the dashboard's amounts between SOL, euros and dollars, and convert amounts either way. The bot's log lines and the CSV export stay in SOL. It uses the Coinbase price, refreshed every minute, so money values are approximate. The bot itself always works in SOL.
 
 ## Rug protection
-Before buying, the bot waits until a coin is 5 minutes old, checks it again on fresh figures and refuses it when, among other things, the biggest pool's liquidity is less than 90% locked or burned, one wallet holds over 10%, it has fewer than 100 holders, RugCheck gives more than 2 warnings, or liquidity is already falling. While holding, it sells when the pool's liquidity falls 30% below what it was at the buy. All of these are under **Trading rules**.
+Before buying, the bot checks a coin on fresh figures and refuses it when, among other things, the biggest pool's liquidity is less than 90% locked or burned, one wallet holds over 10%, it has fewer than 100 holders, RugCheck gives more than 2 warnings, or liquidity is already falling. While holding, it sells when the pool's liquidity falls 30% below what it was at the buy. All of these are under **Trading rules**, as is an optional **Min coin age** (off by default).
 
 **No filter stops every rug pull.** When liquidity is pulled in one transaction, selling afterwards is too late. Stricter rules also mean fewer buys.
 
