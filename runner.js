@@ -1,17 +1,17 @@
 #!/usr/bin/env node
-/* Agent Sandbox runner: paper trades on live data while no browser is open.
+/* Agent Sandbox server: the bot runs here all the time, with or without a browser open.
+   The dashboard (served by this program) shows it and controls it: pause, stop, trading rules.
    Needs Node 18+. No packages. Settings (environment variables):
-     API_BASE    optional. Leave empty to use the built-in market data (feeds.js).
-                 Set it only to use /api routes on another site of yours.
-     RUNNER_KEY  a long secret; the dashboard must send it
+     RUNNER_KEY  a long secret; the dashboard asks for it once
      PORT        default 8787 (SERVER_PORT, set by game-style panels such as Pterodactyl, also works)
      STATE_FILE  default runner-state.json next to this file (keep it on a disk that survives restarts)
-   Settings can also go in a file named .env next to this file, one NAME=value per line.
-   The dashboard in public/index.html is served by the runner itself. */
+     API_BASE    optional. Leave empty to use the built-in market data (feeds.js).
+     JUPITER_API_KEY  optional. When set, the trader (trader.js, practice by default) runs here too.
+   Settings can also go in a file named .env next to this file, one NAME=value per line. */
 'use strict';
-const http=require('http'),fs=require('fs'),crypto=require('crypto'),path_=require('path');
+const http=require('http'),fs=require('fs'),crypto=require('crypto'),path_=require('path'),zlib=require('zlib');
 const here=f=>path_.join(__dirname,f);
-try{for(const line of fs.readFileSync(here('.env'),'utf8').split(/\r?\n/)){const m=line.match(/^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/);if(m&&!process.env[m[1]])process.env[m[1]]=m[2].replace(/^(["'])(.*)\1$/,'$2')}}catch(e){}
+try{for(const line of fs.readFileSync(here('.env'),'utf8').split(/\r?\n/)){const m=line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);if(m&&!process.env[m[1]])process.env[m[1]]=m[2].replace(/^(["'])(.*)\1$/,'$2')}}catch(e){}
 const API_BASE=(process.env.API_BASE||'').replace(/\/+$/,''),KEY=process.env.RUNNER_KEY||'',PORT=+(process.env.SERVER_PORT||process.env.PORT)||8787,FILE=process.env.STATE_FILE||here('runner-state.json'),PAGE=here('public/index.html');
 if(API_BASE&&!/^https?:\/\//.test(API_BASE)){console.error('API_BASE must start with https:// (or remove it to use the built-in data).');process.exit(1)}
 const feeds=API_BASE?null:require('./feeds.js');
@@ -19,8 +19,8 @@ if(KEY.length<16){console.error('Set RUNNER_KEY to a secret of at least 16 chara
 
 /* stand-ins for the parts of the page the trading code touches */
 const LIVE=true,V={off:[]},NOP={},g=()=>NOP,R=(a,b)=>a+Math.random()*(b-a),render=()=>{},fly=()=>{},save=()=>{};
-let TOK={},R_=null,T0=Date.now();
-const NV={close:c=>{if(!R_)return;const k=R_.stats,x={sym:c.sym,pnl:c.pnl};c.pnl>0?k.wins++:k.losses++;if(!k.best||c.pnl>k.best.pnl)k.best=x;if(!k.worst||c.pnl<k.worst.pnl)k.worst=x}};
+let TOK={},T0=Date.now();
+const NV={close:()=>{}};
 let lastOk=0,lastError='';
 const jf=async(path,ms=8000)=>{const route=path.split('?')[0];
  try{let status,body;
@@ -109,48 +109,68 @@ async function tk2(){
  if(!AT){render();fly(stop,t.sym)}
 }
 
-/* ---- one run at a time, saved to disk so a restart continues it ---- */
-let ticking=null,pricing=null;
+/* ---- the bot: always running unless paused or stopped, saved to disk so a restart continues it ---- */
+const T=require('./trader.js');
+let mode='running',ticking=null,pricing=null,trader=null,traderError='';const traderLog=[];
+const RANGE={...T.RANGE,fee:[0,3]};
 const trim=()=>{S.closed.length>500&&(S.closed.length=500);const keep={};S.pos.forEach(p=>{keep[p.t.id]=p.t});S.closed.slice(0,200).forEach(x=>{if(TOK[x.id])keep[x.id]=TOK[x.id]});TOK=keep;if(seenP.size>20000)seenP=new Set([...seenP].slice(-5000))};
-function persist(){if(!R_)return;try{trim();fs.writeFileSync(FILE+'.tmp',JSON.stringify({run:R_,S,cfg,off:V.off,tok:TOK,seen:[...seenP]},(k,v)=>k[0]==='_'?undefined:v));fs.renameSync(FILE+'.tmp',FILE)}catch(e){console.error('could not save state:',e.message)}}
-function restore(){if(!fs.existsSync(FILE))return;try{const d=JSON.parse(fs.readFileSync(FILE,'utf8'));R_=d.run;S=d.S;cfg=d.cfg;V.off=d.off;TOK=d.tok;seenP=new Set(d.seen);S.pos.forEach(p=>{TOK[p.t.id]=p.t});T0=R_.t0;console.log('restored run',R_.id,R_.active?'(running)':'(stopped)')}catch(e){console.error('State file is damaged, not starting over it:',e.message);process.exit(1)}}
-const track=()=>{const e=equity();R_.stats.hi=Math.max(R_.stats.hi,e);R_.stats.lo=Math.min(R_.stats.lo,e)};
-function scan(){if(ticking||!R_||!R_.active||Date.now()>=R_.until)return;ticking=tk2().then(track).catch(e=>{lastError=e.message;console.error(e)}).finally(()=>{ticking=null})}
-function prices(){if(pricing||!R_||!R_.active||!S.pos.length)return;pricing=(async()=>{const before=S.px;await refresh();if(S.px===before)return;exits();S.eq[S.eq.length-1]=equity();mark();track()})().catch(e=>{lastError=e.message;console.error(e)}).finally(()=>{pricing=null})}
-function summary(){const most=S.st.map((x,i)=>[x.f,AGENTS[i].name]).sort((a,b)=>b[0]-a[0])[0],k=R_.stats;
- return{id:R_.id,name:R_.name,active:R_.active,t0:R_.t0,until:R_.until,stoppedAt:R_.stoppedAt||null,now:Date.now(),startEquity:k.startEquity,equity:equity(),coins:S.n-k.n,bought:S.ent-k.ent,wins:k.wins,losses:k.losses,best:k.best,worst:k.worst,hi:k.hi,lo:k.lo,stopped:most&&most[0]?most[1]+' · '+most[0]:null,open:S.pos.map(p=>({sym:p.t.sym,pct:(p.t.price/p.entry-1)*100})),lastOk,lastError}}
-const data=()=>{trim();return{s:{cash:S.cash,real:S.real,pos:S.pos,closed:S.closed.slice(0,200),eq:S.eq,hist:S.hist,dy:S.dy,pk:S.pk,dd:S.dd,fees:S.fees,exits:S.exits,ent:S.ent,filt:S.filt,n:S.n,chips:S.chips},tok:TOK}};
-function start(b){
- const num=x=>typeof x==='number'&&isFinite(x);
- if(typeof b.id!=='string'||!num(b.hours)||b.hours<=0||b.hours>168||!num(b.start)||b.start<=0||!b.cfg||Object.keys(D).some(k=>!num(b.cfg[k])))throw{code:400,msg:'The dashboard sent incomplete settings.'};
- const d=b.data&&b.data.s;
- if(d&&(!num(d.cash)||!Array.isArray(d.pos)||!Array.isArray(d.closed)||!Array.isArray(d.eq)||d.pos.some(p=>!p||!p.t||!p.t.addr)))throw{code:400,msg:'This account holds data that is not from live mode.'};
- cfg={...D,...b.cfg,start:b.start};V.off=Array.isArray(b.off)?b.off.filter(k=>k!=='K'):[];
- S=fresh(b.start);TOK={};Q=[];seenP=new Set();lastPools=lastFresh=0;
- if(d){Object.assign(S,d);if(!d.hist)S.hist=[];for(const k in b.data.tok||{})TOK[k]=b.data.tok[k];S.pos.forEach(p=>{TOK[p.t.id]=p.t;seenP.add(p.t.addr)});S.closed.forEach(x=>seenP.add(x.id))}
- T0=Date.now();lastError='';lastOk=0;const e=equity();
- R_={id:b.id,name:String(b.name||'Account').slice(0,24),active:true,t0:T0,until:T0+b.hours*36e5,stats:{startEquity:e,n:S.n,ent:S.ent,wins:0,losses:0,best:null,worst:null,hi:e,lo:e}};
- persist();console.log('started run',R_.id,'for',b.hours,'h')}
+const noPrivate=(k,v)=>k[0]==='_'?undefined:v;
+function persist(){try{trim();fs.writeFileSync(FILE+'.tmp',JSON.stringify({mode,S,cfg,off:V.off,tok:TOK,seen:[...seenP]},noPrivate));fs.renameSync(FILE+'.tmp',FILE)}catch(e){console.error('could not save state:',e.message)}}
+function restore(){cfg={...D};S=fresh(cfg.start);if(!fs.existsSync(FILE))return;
+ try{const d=JSON.parse(fs.readFileSync(FILE,'utf8'));S={...fresh(d.cfg.start),...d.S};if(!d.S.hist)S.hist=[];cfg={...D,...d.cfg};V.off=d.off||[];TOK=d.tok||{};seenP=new Set(d.seen);S.pos.forEach(p=>{TOK[p.t.id]=p.t});
+  /* state written by the older away-run version */
+  mode=d.mode||(d.run&&d.run.active===false?'paused':'running');console.log('restored bot ·',mode)}
+ catch(e){console.error('State file is damaged, not starting over it:',e.message);process.exit(1)}}
+/* the trading rules go to the trader automatically */
+const rulesFile=here('trader-settings.json');
+const traderReal=()=>process.env.TRADER_MODE==='real',webReal=()=>process.env.ALLOW_WEB_CONTROL_REAL==='yes';
+function shareRules(){const out=Object.fromEntries(Object.keys(T.RANGE).map(k=>[k,cfg[k]]));
+ try{fs.writeFileSync(rulesFile+'.tmp',JSON.stringify(out,null,2));fs.renameSync(rulesFile+'.tmp',rulesFile)}catch(e){console.error('could not save trader rules:',e.message)}}
+function scan(){if(ticking||mode!=='running')return;ticking=tk2().catch(e=>{lastError=e.message;console.error(e)}).finally(()=>{ticking=null})}
+/* open positions keep following the exit rules while paused */
+function prices(){if(pricing||!S.pos.length)return;pricing=(async()=>{const before=S.px;await refresh();if(S.px===before)return;if(mode==='stopped')[...S.pos].forEach(p=>close(p,'stopped by you'));else exits();S.eq[S.eq.length-1]=equity();mark()})().catch(e=>{lastError=e.message;console.error(e)}).finally(()=>{pricing=null})}
+function traderState(){if(!process.env.JUPITER_API_KEY)return null;const base={mode:traderReal()?'real':'practice',error:traderError,locked:traderReal()&&!webReal(),log:traderLog.slice(-8)};
+ if(!trader)return base;const x=trader.state();
+ return{...base,waiting:trader.blocked(),pos:x.pos.map(p=>({sym:p.sym,mint:p.mint,pct:(p.value/p.spent-1)*100})),pending:x.pending?x.pending.type+' '+x.pending.sym:'',closed:x.closed.length,wins:x.closed.filter(c=>c.pnl>0).length,total:x.total/1e9,today:x.dayPnl/1e9,rules:trader.rules()}}
+function snapshot(){trim();return{mode,now:Date.now(),lastOk,lastError,cfg,off:V.off,trader:traderState(),s:{...S,closed:S.closed.slice(0,200)},tok:TOK}}
+const num=x=>typeof x==='number'&&isFinite(x);
+function setRules(b){if(!b.cfg||typeof b.cfg!=='object')throw{code:400,msg:'No settings received.'};const next={...cfg};
+ for(const[k,[min,max]]of Object.entries(RANGE)){const v=b.cfg[k];if(v===undefined)continue;if(!num(v)||v<min||v>max)throw{code:400,msg:`${k} must be from ${min} to ${max}.`};next[k]=v}
+ cfg=next;if(Array.isArray(b.off))V.off=b.off.filter(k=>k!=='K'&&AGENTS.some(a=>a.k===k));
+ if(!(traderReal()&&!webReal()))shareRules();persist()}
+function setMode(m){if(!['running','paused','stopped'].includes(m))throw{code:400,msg:'Unknown mode.'};
+ if(m==='running'&&traderReal()&&!webReal()&&mode!=='running')throw{code:403,msg:'Real trading can be paused or stopped from the web, but not resumed. See REAL_TRADING.md.'};
+ mode=m;persist();console.log('bot is now',m)}
+function resetBot(start){if(!num(start)||start<1||start>1e9)throw{code:400,msg:'Enter a starting balance.'};cfg.start=start;S=fresh(start);TOK={};Q=[];seenP=new Set();lastPools=lastFresh=0;T0=Date.now();persist()}
+async function startTrader(){if(!process.env.JUPITER_API_KEY)return console.log('trader off (no JUPITER_API_KEY)');
+ const log=m=>{const line=new Date().toISOString().slice(11,19)+' '+m;traderLog.push(line);if(traderLog.length>40)traderLog.shift();console.log('trader:',m)};
+ try{const c=T.settings(process.env);trader=await T.launch(c,T.services(c,fetch),{log,control:n=>n==='STOP'?mode!=='running':n==='SELLALL'&&mode==='stopped'});traderError=''}
+ catch(e){traderError=e.message;console.error('trader did not start:',e.message);setTimeout(startTrader,60000)}}
 const same=(a,b)=>{const h=x=>crypto.createHash('sha256').update(x).digest();return crypto.timingSafeEqual(h(a),h(b))};
-const send=(res,code,obj)=>{res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store','Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Private-Network':'true'});res.end(obj?JSON.stringify(obj,(k,v)=>k[0]==='_'?undefined:v):'')};
-const body=req=>new Promise((ok,no)=>{let s='',n=0;req.on('data',c=>{n+=c.length;if(n>5e6){no({code:413,msg:'Too much data.'});req.destroy()}else s+=c});req.on('end',()=>{try{ok(JSON.parse(s||'{}'))}catch(e){no({code:400,msg:'Invalid request.'})}});req.on('error',no)});
+const send=(res,code,obj,req)=>{let b=obj?JSON.stringify(obj,noPrivate):'';const head={'Content-Type':'application/json','Cache-Control':'no-store'};
+ if(req&&/\bgzip\b/.test(req.headers['accept-encoding']||'')){b=zlib.gzipSync(b);head['Content-Encoding']='gzip'}res.writeHead(code,head);res.end(b)};
+const body=req=>new Promise((ok,no)=>{let s='',n=0;req.on('data',c=>{n+=c.length;if(n>1e5){no({code:413,msg:'Too much data.'});req.destroy()}else s+=c});req.on('end',()=>{try{ok(JSON.parse(s||'{}'))}catch(e){no({code:400,msg:'Invalid request.'})}});req.on('error',no)});
 const server=http.createServer(async(req,res)=>{try{
  const path=req.url.split('?')[0];
- if(req.method==='OPTIONS')return send(res,204);
  if(path==='/'&&req.method==='GET'){if(!fs.existsSync(PAGE))return send(res,200,{runner:'ok'});res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});return res.end(fs.readFileSync(PAGE))}
+ if(path==='/server'&&req.method==='GET')return send(res,200,{server:true});
  /* the dashboard's data requests (public, read only) */
- if(path.startsWith('/api/')&&req.method==='GET'&&fs.existsSync(PAGE)){let status,type='application/json',b;
+ if(path.startsWith('/api/')&&req.method==='GET'){let status,type='application/json',b;
   try{if(feeds){const r=await feeds(req.url);status=r.status;b=JSON.stringify(r.body)}else{const r=await fetch(API_BASE+req.url,{signal:AbortSignal.timeout(10000)});status=r.status;type=r.headers.get('content-type')||type;b=Buffer.from(await r.arrayBuffer())}}catch(e){return send(res,502,{error:'Market data did not answer.'})}
   res.writeHead(status,{'Content-Type':type,'Cache-Control':'no-store'});return res.end(b)}
- if(!same(req.headers.authorization||'','Bearer '+KEY))return send(res,401,{error:'Wrong runner key.'});
- if(path==='/status'&&req.method==='GET')return send(res,200,R_?summary():{id:null,active:false});
- if(path==='/start'&&req.method==='POST'){const b=await body(req);if(R_&&R_.id===b.id)return send(res,200,summary());if(R_&&R_.active)return send(res,409,{error:'The runner is already running "'+R_.name+'". Stop that run first.'});start(b);return send(res,200,summary())}
- if(path==='/stop'&&req.method==='POST'){const b=await body(req);if(!R_||R_.id!==b.id)return send(res,404,{error:'The runner does not have this run.'});
-  if(R_.active){R_.active=false;R_.stoppedAt=Date.now();await Promise.all([ticking,pricing]);persist();console.log('stopped run',R_.id)}
-  return send(res,200,{summary:summary(),data:data()})}
+ if(!same(req.headers.authorization||'','Bearer '+KEY))return send(res,401,{error:'Wrong key.'});
+ if(path==='/state'&&req.method==='GET')return send(res,200,snapshot(),req);
+ if(req.method==='POST'){const b=await body(req);
+  if(path==='/settings'){setRules(b);return send(res,200,{ok:true})}
+  if(path==='/mode'){setMode(b.mode);return send(res,200,{ok:true,mode})}
+  if(path==='/reset'){await Promise.all([ticking,pricing]);resetBot(b.start);return send(res,200,{ok:true})}}
  send(res,404,{error:'Not found.'})}
- catch(e){if(!e.code)console.error(e);send(res,e.code||500,{error:e.msg||'Runner error.'})}});
+ catch(e){if(!e.code)console.error(e);send(res,e.code||500,{error:e.msg||'Server error.'})}});
 restore();
-setInterval(scan,1500);setInterval(prices,2000);setInterval(()=>{if(R_&&R_.active)persist()},5000);
+/* keep rules saved on the server; on the very first start keep an existing trader file */
+if(fs.existsSync(rulesFile)&&!fs.existsSync(FILE)){try{Object.assign(cfg,T.readRules(__dirname,D))}catch(e){console.error(e.message)}}
+if(!traderReal()||webReal())shareRules();
+persist();
+setInterval(scan,1500);setInterval(prices,2000);setInterval(persist,5000);
 for(const sig of['SIGINT','SIGTERM'])process.on(sig,()=>{persist();process.exit(0)});
-server.listen(PORT,'0.0.0.0',()=>console.log('runner listening on port',PORT,'· data from',API_BASE||'GeckoTerminal, DexScreener and RugCheck'));
+server.listen(PORT,'0.0.0.0',()=>{console.log('server listening on port',PORT,'· data from',API_BASE||'GeckoTerminal, DexScreener and RugCheck');startTrader()});

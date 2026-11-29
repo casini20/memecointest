@@ -2,16 +2,16 @@
 
 **Warning:** this can lose all the money in the bot wallet. New meme coins can collapse in seconds, safety checks miss scams, and a bug can cost money. It has been tested only against stand-in services, never with a live Jupiter or Privy account. For your own wallet only.
 
-It is a separate program. The dashboard and `runner.js` stay paper only, and the dashboard does not show these trades.
+`runner.js` starts it automatically when `JUPITER_API_KEY` is set (startup file: `runner.js`). The dashboard shows its status and controls it. The dashboard's own balance and charts remain the paper bot.
 
 ## 1. Practice first (no money)
 1. Get an API key at https://developers.jup.ag/portal
 2. In the `.env` file on your server: `JUPITER_API_KEY=...`
-3. Run `node trader.js check`, then `node trader.js`
+3. Restart the server. The dashboard shows **Trader · practice**.
 
 Practice uses live quotes, including price impact, plus an assumed network fee per side. It does **not** include failed transactions, or price movement between quote and trade, so real results will probably be worse.
 
-Collect at least 100 closed trades (`node trader.js status`). If practice loses money, do not go real. Practice starts with a pretend balance of 1 SOL (`PRACTICE_SOL`).
+Collect at least 100 closed trades (shown on the dashboard). If practice loses money, do not go real. Practice starts with a pretend balance of 1 SOL (`PRACTICE_SOL`).
 
 ## 2. Make the bot wallet
 1. Create an app at https://dashboard.privy.io and check their terms and age requirements.
@@ -27,21 +27,23 @@ Anyone with your app secret can empty the wallet. Never put `.env` in GitHub, a 
 TRADER_MODE=real
 REAL_TRADING_CONFIRM=I CAN LOSE THIS MONEY
 ```
-Run `node trader.js check`, then `node trader.js`. On a host with one start command, set the start file to `trader.js` (or use a second server for it). Keep its files on a disk that survives restarts.
+Restart the server. Keep its files on a disk that survives restarts.
+
+### Web control with real money
+The dashboard uses plain `http://`, which can be intercepted. So in real mode the web page can **only Pause and Stop**: rule changes are not passed to the trader and Resume is refused. After a Stop or Pause, set `ALLOW_WEB_CONTROL_REAL=yes` to resume, or delete `runner-state.json` (this also resets the paper account) and restart.
+
+`ALLOW_WEB_CONTROL_REAL=yes` unlocks rules and Resume from the web. Anyone who gets your key could then change how your money is traded (they cannot withdraw it). Only use it if you accept that, ideally behind https.
 
 ## Stopping
-- File named `STOP` next to `trader.js`: no new buys, open positions are still sold by the rules.
-- File named `SELLALL`: sells everything, no new buys.
-- Stopping the program **also stops stop losses**.
+- **Pause** on the dashboard: no new buys, open positions are still sold by the rules.
+- **Stop** on the dashboard: sells everything, no new buys.
+- Files named `STOP` or `SELLALL` next to `trader.js` do the same without the dashboard.
+- Switching the server off **also stops stop losses**.
 
-## Trading rules (set on the website)
-1. Open the dashboard, press **Trading rules** and change what you want.
-2. Under **Server trader**, press **Download file** (or Copy text).
-3. Put `trader-settings.json` next to `trader.js` on your server.
+## Trading rules
+Change them on the dashboard under **Trading rules**; they reach the trader automatically (in real mode see "Web control with real money").
 
-The website cannot change the server by itself: repeat steps 2 and 3 after every change. The running trader picks the file up within seconds.
-
-Without the file: 10% of equity per trade, 4 open positions, **no daily buy limit and no daily loss limit**, take profit 40%, stop loss 15%, trailing stop 10%, max hold 30 minutes. Both daily limits can be switched on in the website. Equity means wallet SOL plus what open positions would sell for. The daily loss limit stops new buys; open positions still follow the exit rules.
+Defaults: 10% of equity per trade, 4 open positions, **no daily buy limit and no daily loss limit**, take profit 40%, stop loss 15%, trailing stop 10%, max hold 30 minutes. Equity means wallet SOL plus what open positions would sell for. The daily loss limit stops new buys; open positions still follow the exit rules.
 
 ## Other settings (`.env`)
 | Name | Default | Meaning |

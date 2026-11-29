@@ -1,6 +1,6 @@
 # Agent Desk (paper trading, live Solana data)
 
-Static dashboard in `public/` plus small serverless functions in `api/` (Python, standard library only, no API keys).
+The bot runs on your own server (below). The dashboard in `public/` can also run browser-only on Vercel, with small serverless functions in `api/` (Python, standard library only, no API keys).
 Paper trading only: no wallet funds are ever used.
 
 ## Deploy
@@ -13,42 +13,39 @@ If the `/api` functions are unreachable (for example when you open `public/index
 **Connect wallet** (Phantom, Solflare or Backpack) shows your address and SOL balance. It is view only: the page never asks to sign or send anything. Wallets only work over `https://` or on `localhost`, so not on a plain `http://IP:PORT` runner address.
 
 ## Real trading
-`trader.js` is a separate, optional program that can trade your own wallet. It starts in practice mode. Read [REAL_TRADING.md](REAL_TRADING.md).
+The optional trader (`trader.js`) can trade your own wallet. The server starts it when `JUPITER_API_KEY` is set. It starts in practice mode. Read [REAL_TRADING.md](REAL_TRADING.md).
 
 ## Notes
 - Never put a wallet private key in this repo, in the page, or in Vercel env vars for a public site.
 - If you add an LLM key later (e.g. Groq), keep it in a Vercel environment variable and call it from a new function in `api/`.
 
-## Run with your PC off (Wispbyte)
-The dashboard in `public/` plus `runner.js` and `feeds.js` run on one always-on Node server. Vercel is not needed for this.
+## Run it all the time (Wispbyte)
+`runner.js` runs the bot on an always-on Node server and serves the dashboard that controls it. Vercel cannot do this: on Vercel the bot only runs while the page is open, and it cannot control your server.
 
-### 1. Server
-1. Create a server with the **Node.js** image, version 18 or newer.
-2. Get this repository onto the server with Wispbyte's GitHub integration (or upload the files by hand).
-3. In Wispbyte's file manager, next to `runner.js`, create a file named `.env` containing one line:
+### Setup
+1. Create a server with the **Node.js** image, version 18 or newer, and get this repository onto it.
+2. Next to `runner.js`, create a file named `.env`:
 
        RUNNER_KEY=put-a-long-secret-of-at-least-16-characters-here
+       JUPITER_API_KEY=optional-turns-on-the-trader
 
-4. Set the startup file (`JS_FILE`) to `runner.js` and press **Start**.
-5. The console should say `runner listening on port ...`.
+3. Set the startup file (`JS_FILE`) to `runner.js` and press **Start**.
+4. Open `http://IP:PORT` (your server's address) and enter the key once.
 
-### 2. Use it
-1. Open `http://IP:PORT` using the server address shown in Wispbyte.
-2. The badge at the top should read **paper · LIVE market data**.
-3. Click **Away run**, enter your key and start. The address is filled in.
-4. Close the browser, or turn the PC off.
-5. Open the same address later in the same browser to see the summary, then click **Stop and bring results back**.
-
-### Updating
-Change files on GitHub, pull them on Wispbyte, and restart. Keep `.env` and `runner-state.json` on the server; do not reinstall over them while a run is active.
+### Controls
+- The bot runs whether or not the page is open.
+- **Pause:** no new buys. Open positions still follow the exit rules.
+- **Stop:** sells all open positions and buys nothing until you press **Resume**.
+- **Trading rules** and active agents are saved to the server automatically. The trader gets the rules automatically too (it always runs all safety checks and ignores the fee slider).
+- **Reset** erases the server's paper account. The trader is not affected.
 
 ### Good to know
-- Free servers can be stopped if you do not log in to the panel for a while (reported as about two weeks). Check the current rules, including whether this kind of app is allowed.
-- The address is plain `http://`, so the connection is not encrypted. Use a key you use nowhere else.
-- The runner copies your rules and active agents when a run starts.
-- After the time limit it buys nothing new but keeps managing open positions until you stop the run.
+- The server keeps its own account. Accounts saved in a browser are not copied to it.
+- The address is plain `http://`, so the connection is not encrypted and someone who intercepts it could read your key. Use a key you use nowhere else.
+- Free servers can be stopped if you do not log in to the panel for a while. Check the current rules, including whether this kind of app is allowed.
+- Keep `.env`, `runner-state.json` and the `trader-*` files when updating.
 - If the server or a data service is down, prices are not checked in that gap.
 - The data logic in `feeds.js` mirrors the Python files in `api/`. If you change one, change the other.
-- Optional: add `SOLANA_RPC_URL=...` to `.env` to turn on dev wallet age.
+- Optional: add `SOLANA_RPC_URL=...` to `.env`.
 - A coin with incomplete RugCheck data is refused.
-- Paper trading only. The runner never uses a wallet.
+- The paper bot never uses a wallet. Only `trader.js` can, in real mode.

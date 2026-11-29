@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-/* Automatic trader for ONE wallet: yours. Separate from the dashboard and runner.js, and has no web access:
-   it opens no port, so nobody can control it over the network. Needs Node 18+. Setup: REAL_TRADING.md
-     node trader.js                  run (practice unless TRADER_MODE=real)
+/* Automatic trader for ONE wallet: yours. runner.js starts it by itself when JUPITER_API_KEY is set, and the
+   dashboard controls it through the runner. This file opens no port. Needs Node 18+. Setup: REAL_TRADING.md
+     node trader.js                  run on its own, without the dashboard (practice unless TRADER_MODE=real)
    Trading rules come from trader-settings.json (made in the dashboard: Trading rules). Without it: 10% of equity
    per trade, 4 open positions, no daily limits.
      node trader.js check            test keys and wallet, trade nothing
@@ -76,8 +76,8 @@ function services(c,fetchFn){
   blockhash:async()=>(await rpc('getLatestBlockhash',[{commitment:'finalized'}])).value.blockhash}}
 
 /* ---------- trader ---------- */
-function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=150000,retryMs=1500}){
- const {D,AGENTS,cfg}=strategy(),FILE=path.join(dir,`trader-state-${c.mode}.json`),flag=n=>fs.existsSync(path.join(dir,n));
+function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=150000,retryMs=1500,control=()=>false}){
+ const {D,AGENTS,cfg}=strategy(),FILE=path.join(dir,`trader-state-${c.mode}.json`),flag=n=>fs.existsSync(path.join(dir,n))||control(n);
  let S={wallet:c.wallet,pos:[],pending:null,closed:[],seen:[],day:'',dayEq:0,dayPnl:0,dayBuys:0,total:0};
  let rules=readRules(dir,D),shown=JSON.stringify(rules),bad='';Object.assign(cfg,rules);
  /* re-read while running; a broken file keeps the last good rules */
@@ -93,7 +93,7 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
  async function startDay(){roll();if(!S.dayEq&&!S.pending){S.dayEq=await equity();save()}}
  const lossHit=()=>rules.dayLoss>0&&S.dayEq>0&&-(S.dayPnl+Math.min(0,openPnl()))>=S.dayEq*rules.dayLoss/100;
  function blocked(){roll();
-  if(flag('SELLALL'))return'SELLALL file present';if(flag('STOP'))return'STOP file present';
+  if(flag('SELLALL'))return'stopped, selling everything';if(flag('STOP'))return'paused';
   if(S.pending)return'waiting for a transaction to settle';if(S.pos.length>=rules.maxPos)return`${S.pos.length}/${rules.maxPos} positions open`;
   if(lossHit())return'daily loss limit reached (resets at 00:00 UTC)';
   if(rules.maxBuys>0&&S.dayBuys>=rules.maxBuys)return'daily buy limit reached';return''}
@@ -197,7 +197,7 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
  async function scan(){if(busy)return;busy=true;try{
    reload();await startDay();const why=blocked();if(why){if(why!==said)log('not buying: '+why);said=why;return}said='';
    const t=await candidate();if(!t||screen(t))return;
-   const no=await buy(t);if(no)log(`skipped ${t.sym}: ${no}`);save()}finally{busy=false}}
+   const no=await buy(t);if(no&&!(no.startsWith('not enough')&&said==='short'))log(`skipped ${t.sym}: ${no}`);said=no&&no.startsWith('not enough')?'short':'';save()}finally{busy=false}}
  return{scan,manage,buy,sell,screen,blocked,state:()=>S,save,rules:()=>rules}}
 
 /* the two transactions built here (unsigned): close an empty token account, and a plain SOL transfer */
@@ -230,15 +230,21 @@ async function main(){
   if(c.wallet||c.walletId){await checkWallet();console.log('Privy: ok\nwallet balance:',sol(await api.balance()))}else console.log('No wallet set (fine for practice).');
   console.log('mode:',c.mode,'·',describe(readRules(__dirname,strategy().D)));return}
  if(cmd)throw new Error('Unknown command: '+cmd);
- if(c.real){if(!c.confirmed)throw new Error('Real trading is off. To switch it on, read REAL_TRADING.md and set REAL_TRADING_CONFIRM.');await checkWallet()}
- /* one copy at a time */
+ const t=await launch(c,api,{log:m=>console.log(new Date().toISOString().slice(11,19),m)});await t.done}
+
+/* checks, one-copy lock, then the endless loop. Used by this file and by runner.js */
+async function launch(c,api,{log,control}){
+ need(c,['jupKey']);
+ if(c.real){if(!c.confirmed)throw new Error('Real trading is off. To switch it on, read REAL_TRADING.md and set REAL_TRADING_CONFIRM.');need(c,['appId','secret','walletId','wallet']);
+  const w=await api.walletInfo();if(w.address!==c.wallet)throw new Error('WALLET_ADDRESS does not match the Privy wallet')}
  const lock=path.join(__dirname,`trader-${c.mode}.lock`),pid=+(fs.existsSync(lock)&&fs.readFileSync(lock,'utf8'));
  if(pid&&pid!==process.pid){let alive=true;try{process.kill(pid,0)}catch(e){alive=e.code==='EPERM'}if(alive)throw new Error(`Another trader seems to be running (process ${pid}). If not, delete ${path.basename(lock)}.`)}
- fs.writeFileSync(lock,String(process.pid));process.on('exit',()=>{try{fs.unlinkSync(lock)}catch(e){}});for(const s of['SIGINT','SIGTERM'])process.on(s,()=>process.exit(0));
- const feeds=require('./feeds.js'),t=createTrader({c,api,feeds,dir:__dirname,log:m=>console.log(new Date().toISOString().slice(11,19),m)});
- console.log(c.real?'*** REAL TRADING: this spends real money ***':'PRACTICE: real market quotes, no money is spent');
- console.log(describe(t.rules())+(c.real?'':` · practice balance ${sol(c.practiceStart)}`));
- for(;;){try{await t.manage();await t.scan()}catch(e){console.error('error:',e.message)}await sleep(2000)}}
+ fs.writeFileSync(lock,String(process.pid));process.on('exit',()=>{try{fs.unlinkSync(lock)}catch(e){}});if(!control)for(const s of['SIGINT','SIGTERM'])process.on(s,()=>process.exit(0));
+ const trader=createTrader({c,api,feeds:require('./feeds.js'),dir:__dirname,log,control});
+ log(c.real?'*** REAL TRADING: this spends real money ***':'PRACTICE: real market quotes, no money is spent');
+ log(describe(trader.rules())+(c.real?'':` · practice balance ${sol(c.practiceStart)}`));
+ trader.done=(async()=>{for(;;){try{await trader.manage();await trader.scan()}catch(e){log('error: '+e.message)}await sleep(2000)}})();
+ return trader}
 
-module.exports={readRules,settings,services,createTrader,transferTx,closeTx,strategy};
+module.exports={RANGE,launch,loadEnv,readRules,settings,services,createTrader,transferTx,closeTx,strategy};
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exit(1)});
