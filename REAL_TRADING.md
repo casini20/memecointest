@@ -11,7 +11,7 @@ It is a separate program. The dashboard and `runner.js` stay paper only, and the
 
 Practice uses live quotes, including price impact, plus an assumed network fee per side. It does **not** include failed transactions, or price movement between quote and trade, so real results will probably be worse.
 
-Collect at least 100 closed trades (`node trader.js status`). With the default limit of 10 buys a day that takes 10 days or more; for practice you can set `MAX_BUYS_PER_DAY=100` and `DAILY_LOSS_SOL=1`. Remove those before going real. If practice loses money, do not go real.
+Collect at least 100 closed trades (`node trader.js status`). If practice loses money, do not go real. Practice starts with a pretend balance of 1 SOL (`PRACTICE_SOL`).
 
 ## 2. Make the bot wallet
 1. Create an app at https://dashboard.privy.io and check their terms and age requirements.
@@ -34,21 +34,26 @@ Run `node trader.js check`, then `node trader.js`. On a host with one start comm
 - File named `SELLALL`: sells everything, no new buys.
 - Stopping the program **also stops stop losses**.
 
-## Limits (`.env`)
+## Trading rules (set on the website)
+1. Open the dashboard, press **Trading rules** and change what you want.
+2. Under **Server trader**, press **Download file** (or Copy text).
+3. Put `trader-settings.json` next to `trader.js` on your server.
+
+The website cannot change the server by itself: repeat steps 2 and 3 after every change. The running trader picks the file up within seconds.
+
+Without the file: 10% of equity per trade, 4 open positions, **no daily buy limit and no daily loss limit**, take profit 40%, stop loss 15%, trailing stop 10%, max hold 30 minutes. Both daily limits can be switched on in the website. Equity means wallet SOL plus what open positions would sell for. The daily loss limit stops new buys; open positions still follow the exit rules.
+
+## Other settings (`.env`)
 | Name | Default | Meaning |
 |---|---|---|
-| `TRADE_SOL` | 0.02 | SOL per buy |
-| `DAILY_LOSS_SOL` | 0.05 | At this loss in a UTC day it sells open positions and stops buying |
-| `MAX_OPEN` | 1 | Open positions |
-| `MAX_BUYS_PER_DAY` | 10 | Buys per UTC day |
+| `PRACTICE_SOL` | 1 | Pretend balance in practice mode |
 | `RESERVE_SOL` | 0.02 | Kept back for fees |
 | `SLIPPAGE_BPS` | 500 | 500 = 5% |
 | `SELL_MAX_SLIPPAGE_BPS` | 2500 | Sells widen up to this after failed attempts |
 | `MAX_PRICE_IMPACT_PCT` | 5 | Skip a buy above this |
 | `MAX_PRIORITY_FEE_LAMPORTS` | 1000000 | Priority fee cap (0.001 SOL) |
-| `TAKE_PROFIT_PCT` / `STOP_LOSS_PCT` / `TRAILING_PCT` / `MAX_HOLD_MIN` | 40 / 15 / 10 / 30 | Exit rules |
 | `SOLANA_RPC_URL` | public server | Use your own (for example Helius); the public one may refuse requests |
 
 Each new coin needs a deposit of about 0.002 SOL. The bot tries to get it back after selling; for some coins that fails and it stays in the empty token account.
 
-**No limit is a guarantee.** A stop loss only triggers when the bot next checks, and the price can fall far past it or the coin may become unsellable. The daily limit can be exceeded for the same reason. The most you can lose is what is in the wallet.
+**No limit is a guarantee.** A stop loss only triggers when the bot next checks, and the price can fall far past it or the coin may become unsellable. A daily loss limit, if switched on, can be exceeded for the same reason. The most you can lose is what is in the wallet.

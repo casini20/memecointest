@@ -33,7 +33,7 @@ const jf=async(path,ms=8000)=>{const route=path.split('?')[0];
 let S,cfg,Q=[],seenP=new Set(),lastPools=0,lastFresh=0;
 
 /* ---- trading code, copied unchanged from the dashboard ---- */
-const D={start:1000,minLiq:15000,maxTop10:35,minVol:2,minScore:55,tp:40,sl:15,trail:10,maxPos:4,sizePct:10,fee:1,hold:30,maxDev:8,minLp:50,maxInsPct:15,minDevAge:3};
+const D={start:1000,minLiq:15000,maxTop10:35,minVol:2,minScore:55,tp:40,sl:15,trail:10,maxPos:4,sizePct:10,fee:1,hold:30,maxDev:8,minLp:50,maxInsPct:15,minDevAge:3,maxBuys:0,dayLoss:0};
 
 
 const fm=n=>n>=1000?(n/1000).toFixed(n>=1e4?0:1)+'K':Math.round(n);
@@ -49,11 +49,14 @@ const AGENTS=[
  {k:'H',name:'HOLDERS',desc:'top-10 not too heavy',run:t=>({ok:t.top10<=cfg.maxTop10,note:`top 10 hold ${t.top10.toFixed(0)}%`})},
  {k:'V',name:'VOLUME FLOW',desc:'5m vs 1h average',run:t=>({ok:t.vol>=cfg.minVol,note:`5m volume x${t.vol.toFixed(1)}`})},
  {k:'A',name:'ANALYST',desc:'smart money + sentiment',run:t=>{const s=Math.min(100,Math.round(Math.min(t.smart,4)*10+Math.min(t.vol,6)*6+t.sent*20+(t.liq>30000?10:0)));t.score=s;return{ok:s>=cfg.minScore,note:`score ${s}, ${t.smart} smart wallets`}}},
- {k:'K',name:'RISK GATE',desc:'limits + cash check',run:t=>{const sz=equity()*cfg.sizePct/100;return{ok:S.pos.length<cfg.maxPos&&S.cash>=sz,note:S.pos.length>=cfg.maxPos?`${S.pos.length}/${cfg.maxPos} positions open`:S.cash<sz?'not enough cash':`${S.pos.length}/${cfg.maxPos} positions`}}},
+ {k:'K',name:'RISK GATE',desc:'limits + cash check',run:t=>{const sz=equity()*cfg.sizePct/100;const stop=dayStop();return{ok:S.pos.length<cfg.maxPos&&S.cash>=sz&&!stop,note:S.pos.length>=cfg.maxPos?`${S.pos.length}/${cfg.maxPos} positions open`:S.cash<sz?'not enough cash':stop||`${S.pos.length}/${cfg.maxPos} positions`}}},
 ];
 const N=AGENTS.length+1;
+/* day counters for the optional daily limits (UTC days) */
+function day(){const d=new Date(AT||Date.now()).toISOString().slice(0,10);if(!S.dy||S.dy.d!==d)S.dy={d,n:0,eq:equity()};return S.dy}
+const dayStop=()=>{const y=day();return cfg.maxBuys>0&&y.n>=cfg.maxBuys?`${y.n}/${cfg.maxBuys} buys today`:cfg.dayLoss>0&&equity()<=y.eq*(1-cfg.dayLoss/100)?`daily loss limit ${cfg.dayLoss}% reached`:''};
 /* equity over time: one point per 5 s, older points are thinned so the whole run stays small */
-function mark(){const t=AT||Date.now(),e=equity(),h=S.hist||(S.hist=[]),l=h[h.length-1];
+function mark(){day();const t=AT||Date.now(),e=equity(),h=S.hist||(S.hist=[]),l=h[h.length-1];
  S.pk=Math.max(S.pk||e,e);S.dd=Math.max(S.dd||0,(S.pk-e)/S.pk);
  if(l&&t<l[0])return;
  if(h.length>1&&t-h[h.length-2][0]<5000)h[h.length-1]=[t,e];else h.push([t,e]);
@@ -96,7 +99,7 @@ async function tk2(){
  for(let i=0;i<AGENTS.length;i++){if(V.off.includes(AGENTS[i].k)){S.st[i].n='switched off';(t.chk=t.chk||[]).push([AGENTS[i].name,true,'switched off, not checked']);continue}const o=AGENTS[i].run(t);S.st[i].n=o.note;(t.chk=t.chk||[]).push([AGENTS[i].name,o.ok,o.note]);(S.st[i].h=S.st[i].h||[]).unshift({ok:o.ok,n:o.note,s:t.sym,id:t.id});if(S.st[i].h.length>10)S.st[i].h.pop();if(o.ok)S.st[i].p++;else{S.st[i].f++;stop=i;break}}
  S.st.forEach((x,i)=>x.s=stop<0||i<stop?'pass':i===stop?'veto':'idle');
  const ok=stop<0;
- if(ok){const sz=equity()*cfg.sizePct/100,fee=sz*cfg.fee/100;S.cash-=sz;S.fees+=fee;S.ent++;S.size=sz;
+ if(ok){const sz=equity()*cfg.sizePct/100,fee=sz*cfg.fee/100;S.cash-=sz;S.fees+=fee;S.ent++;day().n++;S.size=sz;
   t.p0=t.px;S.pos.push({t,t0:AT||Date.now(),entry:1,sh:sz-fee,cost:sz,peak:1,age:0,slip:R(.6,2.4)});
   S.log.unshift({t:hm(),ty:'ENTER',sym:t.sym,why:`score ${t.score??'off'} · vol x${t.vol.toFixed(1)} · ${t.smart} smart wallets`,amt:`size ${cfg.sizePct}%`,cl:'mu',fresh:1});S.chip='ENTERED · LOGGED '+t.sym;
   S.vd=`${t.sym} passed ${AGENTS.filter(a=>!V.off.includes(a.k)).length} agents → bought ${$(sz)}`}
@@ -116,7 +119,7 @@ function scan(){if(ticking||!R_||!R_.active||Date.now()>=R_.until)return;ticking
 function prices(){if(pricing||!R_||!R_.active||!S.pos.length)return;pricing=(async()=>{const before=S.px;await refresh();if(S.px===before)return;exits();S.eq[S.eq.length-1]=equity();mark();track()})().catch(e=>{lastError=e.message;console.error(e)}).finally(()=>{pricing=null})}
 function summary(){const most=S.st.map((x,i)=>[x.f,AGENTS[i].name]).sort((a,b)=>b[0]-a[0])[0],k=R_.stats;
  return{id:R_.id,name:R_.name,active:R_.active,t0:R_.t0,until:R_.until,stoppedAt:R_.stoppedAt||null,now:Date.now(),startEquity:k.startEquity,equity:equity(),coins:S.n-k.n,bought:S.ent-k.ent,wins:k.wins,losses:k.losses,best:k.best,worst:k.worst,hi:k.hi,lo:k.lo,stopped:most&&most[0]?most[1]+' · '+most[0]:null,open:S.pos.map(p=>({sym:p.t.sym,pct:(p.t.price/p.entry-1)*100})),lastOk,lastError}}
-const data=()=>{trim();return{s:{cash:S.cash,real:S.real,pos:S.pos,closed:S.closed.slice(0,200),eq:S.eq,hist:S.hist,pk:S.pk,dd:S.dd,fees:S.fees,exits:S.exits,ent:S.ent,filt:S.filt,n:S.n,chips:S.chips},tok:TOK}};
+const data=()=>{trim();return{s:{cash:S.cash,real:S.real,pos:S.pos,closed:S.closed.slice(0,200),eq:S.eq,hist:S.hist,dy:S.dy,pk:S.pk,dd:S.dd,fees:S.fees,exits:S.exits,ent:S.ent,filt:S.filt,n:S.n,chips:S.chips},tok:TOK}};
 function start(b){
  const num=x=>typeof x==='number'&&isFinite(x);
  if(typeof b.id!=='string'||!num(b.hours)||b.hours<=0||b.hours>168||!num(b.start)||b.start<=0||!b.cfg||Object.keys(D).some(k=>!num(b.cfg[k])))throw{code:400,msg:'The dashboard sent incomplete settings.'};

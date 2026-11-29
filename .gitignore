@@ -7,3 +7,4 @@ trader-state-*.json.tmp
 trader-*.lock
 STOP
 SELLALL
+trader-settings.json

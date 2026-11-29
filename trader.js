@@ -2,6 +2,8 @@
 /* Automatic trader for ONE wallet: yours. Separate from the dashboard and runner.js, and has no web access:
    it opens no port, so nobody can control it over the network. Needs Node 18+. Setup: REAL_TRADING.md
      node trader.js                  run (practice unless TRADER_MODE=real)
+   Trading rules come from trader-settings.json (made in the dashboard: Trading rules). Without it: 10% of equity
+   per trade, 4 open positions, no daily limits.
      node trader.js check            test keys and wallet, trade nothing
      node trader.js status           show open positions and results
      node trader.js create-wallet    make a new Solana wallet in your Privy app
@@ -21,11 +23,10 @@ function settings(env){
  const mode=env.TRADER_MODE||'practice';
  if(!['practice','real'].includes(mode))throw new Error('TRADER_MODE must be practice or real');
  const c={mode,real:mode==='real',
-  size:Math.round(num('TRADE_SOL',0.02,0.001,1)*LAM),dailyLoss:Math.round(num('DAILY_LOSS_SOL',0.05,0.001,5)*LAM),
-  reserve:Math.round(num('RESERVE_SOL',0.02,0.005,10)*LAM),maxOpen:num('MAX_OPEN',1,1,5),maxBuys:num('MAX_BUYS_PER_DAY',10,1,200),
+  practiceStart:Math.round(num('PRACTICE_SOL',1,0.01,1000)*LAM),
+  reserve:Math.round(num('RESERVE_SOL',0.02,0.005,10)*LAM),
   slip:num('SLIPPAGE_BPS',500,10,3000),sellSlipMax:num('SELL_MAX_SLIPPAGE_BPS',2500,100,5000),impact:num('MAX_PRICE_IMPACT_PCT',5,0.1,25),
   prio:num('MAX_PRIORITY_FEE_LAMPORTS',1000000,0,10000000),practiceFee:num('PRACTICE_FEE_LAMPORTS',500000,0,10000000),
-  tp:num('TAKE_PROFIT_PCT',40,1,1000),sl:num('STOP_LOSS_PCT',15,1,90),trail:num('TRAILING_PCT',10,1,90),hold:num('MAX_HOLD_MIN',30,1,1440),
   jupKey:env.JUPITER_API_KEY||'',jupGap:num('JUPITER_MIN_MS',1100,0,60000),rpc:env.SOLANA_RPC_URL||'https://api.mainnet-beta.solana.com',
   appId:env.PRIVY_APP_ID||'',secret:env.PRIVY_APP_SECRET||'',walletId:env.PRIVY_WALLET_ID||'',wallet:env.WALLET_ADDRESS||'',
   confirmed:env.REAL_TRADING_CONFIRM==='I CAN LOSE THIS MONEY'};
@@ -37,6 +38,14 @@ function need(c,keys){const names={jupKey:'JUPITER_API_KEY',appId:'PRIVY_APP_ID'
 function strategy(){const src=fs.readFileSync(path.join(__dirname,'runner.js'),'utf8'),a=src.indexOf('const D={'),b=src.indexOf('const N=AGENTS.length+1;');
  if(a<0||b<a)throw new Error('Could not read the screening rules from runner.js');
  const box={};vm.runInNewContext(src.slice(a,b)+';this.D=D;this.AGENTS=AGENTS;this.cfg={...D}',box);return box}
+
+/* trading rules, same names and ranges as the dashboard sliders; 0 switches a daily limit off */
+const RANGE={sizePct:[1,50],maxPos:[1,12],maxBuys:[0,200],dayLoss:[0,90],tp:[5,200],sl:[3,50],trail:[3,40],hold:[1,120],minLiq:[5000,100000],maxTop10:[10,80],minVol:[1,10],minScore:[20,95],maxDev:[0,30],minLp:[0,100],maxInsPct:[0,60],minDevAge:[0,30]};
+function readRules(dir,D){let given={};const f=path.join(dir,'trader-settings.json');
+ if(fs.existsSync(f)){try{given=JSON.parse(fs.readFileSync(f,'utf8'))}catch(e){throw new Error('trader-settings.json is not valid JSON')}if(!given||typeof given!=='object')throw new Error('trader-settings.json is not valid')}
+ const out={};for(const[k,[min,max]]of Object.entries(RANGE)){const v=given[k]===undefined?D[k]:given[k];if(typeof v!=='number'||!(v>=min&&v<=max))throw new Error(`trader-settings.json: ${k} must be a number from ${min} to ${max}`);out[k]=v}
+ return out}
+const describe=r=>`per trade ${r.sizePct}% of equity · max ${r.maxPos} open · ${r.maxBuys?r.maxBuys+' buys a day':'no daily buy limit'} · ${r.dayLoss?'daily loss limit '+r.dayLoss+'%':'no daily loss limit'} · take profit ${r.tp}% · stop loss ${r.sl}%`;
 
 /* ---------- services ---------- */
 function services(c,fetchFn){
@@ -69,21 +78,25 @@ function services(c,fetchFn){
 /* ---------- trader ---------- */
 function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=150000,retryMs=1500}){
  const {D,AGENTS,cfg}=strategy(),FILE=path.join(dir,`trader-state-${c.mode}.json`),flag=n=>fs.existsSync(path.join(dir,n));
- let S={wallet:c.wallet,pos:[],pending:null,closed:[],seen:[],day:'',dayPnl:0,dayBuys:0,total:0};
+ let S={wallet:c.wallet,pos:[],pending:null,closed:[],seen:[],day:'',dayEq:0,dayPnl:0,dayBuys:0,total:0};
+ let rules=readRules(dir,D),shown=JSON.stringify(rules),bad='';Object.assign(cfg,rules);
+ /* re-read while running; a broken file keeps the last good rules */
+ function reload(){try{const r=readRules(dir,D),j=JSON.stringify(r);bad='';if(j!==shown){rules=r;shown=j;Object.assign(cfg,r);log('new rules: '+describe(r))}}catch(e){if(e.message!==bad)log(e.message+' · keeping the previous rules');bad=e.message}}
  if(fs.existsSync(FILE)){S={...S,...JSON.parse(fs.readFileSync(FILE,'utf8'))}; /* a damaged file throws: never start over it */
   if(c.real&&S.wallet!==c.wallet&&(S.pos.length||S.pending))throw new Error('The saved positions belong to another wallet. Check WALLET_ADDRESS.');S.wallet=c.wallet}
  const save=()=>{fs.writeFileSync(FILE+'.tmp',JSON.stringify(S,null,1));fs.renameSync(FILE+'.tmp',FILE)};
- const roll=()=>{const d=new Date(now()).toISOString().slice(0,10);if(S.day!==d){S.day=d;S.dayPnl=0;S.dayBuys=0;save()}};
+ const roll=()=>{const d=new Date(now()).toISOString().slice(0,10);if(S.day!==d){S.day=d;S.dayEq=0;S.dayPnl=0;S.dayBuys=0;save()}};
  /* open positions count at what they would sell for now; one that cannot be quoted counts as worth nothing */
  const openPnl=()=>S.pos.reduce((a,p)=>a+((now()-p.quotedAt<120000?p.value:0)-p.cost),0);
- const lossHit=()=>-(S.dayPnl+Math.min(0,openPnl()))>=c.dailyLoss;
+ const worth=()=>S.pos.reduce((a,p)=>a+p.value,0);
+ const equity=async()=>c.real?(await api.balance())+worth():c.practiceStart+S.total+openPnl();
+ async function startDay(){roll();if(!S.dayEq&&!S.pending){S.dayEq=await equity();save()}}
+ const lossHit=()=>rules.dayLoss>0&&S.dayEq>0&&-(S.dayPnl+Math.min(0,openPnl()))>=S.dayEq*rules.dayLoss/100;
  function blocked(){roll();
   if(flag('SELLALL'))return'SELLALL file present';if(flag('STOP'))return'STOP file present';
-  if(S.pending)return'waiting for a transaction to settle';if(S.pos.length>=c.maxOpen)return`${S.pos.length}/${c.maxOpen} positions open`;
+  if(S.pending)return'waiting for a transaction to settle';if(S.pos.length>=rules.maxPos)return`${S.pos.length}/${rules.maxPos} positions open`;
   if(lossHit())return'daily loss limit reached (resets at 00:00 UTC)';
-  /* a new trade may not be able to push the day past the limit */
-  if(-(S.dayPnl+Math.min(0,openPnl()))+c.size*c.sl/100>c.dailyLoss)return'too close to the daily loss limit';
-  if(S.dayBuys>=c.maxBuys)return'daily buy limit reached';return''}
+  if(rules.maxBuys>0&&S.dayBuys>=rules.maxBuys)return'daily buy limit reached';return''}
 
  function finish(p,got,why){const pnl=got-p.cost;roll();S.dayPnl+=pnl;S.total+=pnl;S.pos=S.pos.filter(x=>x.mint!==p.mint);S.pending=null;
   S.closed.unshift({at:now(),sym:p.sym,mint:p.mint,cost:p.cost,got,pnl,why});S.closed.length=Math.min(S.closed.length,500);save();
@@ -128,20 +141,23 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
   if(res&&res.status!=='Success')log(`${x.type} of ${x.sym} reported ${res.status}: ${res.error||''}`);
   await settle(res)}
 
- async function buy(t){const why=blocked();if(why)return why;
-  const q=quoteFor(SOL,t.addr,c.size,c.slip),o=await api.order(q);checkOrder(o,q);
+ async function buy(t){await startDay();const why=blocked();if(why)return why;
+  const total=await equity(),size=Math.floor(total*rules.sizePct/100);
+  if(size<1000000)return`trade size ${sol(size)} is too small (minimum 0.001 SOL)`;
+  if(!c.real&&c.practiceStart+S.total-S.pos.reduce((a,p)=>a+p.cost,0)<size+c.practiceFee)return'not enough practice SOL';
+  const q=quoteFor(SOL,t.addr,size,c.slip),o=await api.order(q);checkOrder(o,q);
   const impact=o.priceImpact!=null?Math.abs(Number(o.priceImpact)):o.priceImpactPct!=null?Math.abs(Number(o.priceImpactPct))*100:NaN;
   if(!(impact<=c.impact))return`price impact ${isFinite(impact)?impact.toFixed(1)+'%':'unknown'}`;
   /* only buy what can be sold again straight away at a sane price */
   const bq=quoteFor(t.addr,SOL,o.outAmount,c.slip),back=await api.order(bq);checkOrder(back,bq);
-  const value=Number(back.outAmount),trip=(1-value/c.size)*100;
-  if(trip>Math.min(c.sl*.7,c.impact*2))return`buying and selling at once would lose ${trip.toFixed(1)}%`;
-  const x={type:'buy',sym:t.sym,mint:t.addr,spent:c.size,value};
-  if(!c.real){S.dayBuys++;open({...x,t0:now()},o.outAmount,c.size+c.practiceFee);return''}
-  const bal=await api.balance();if(bal<c.size+c.reserve)return`not enough SOL (${sol(bal)}, need ${sol(c.size+c.reserve)})`;
+  const value=Number(back.outAmount),trip=(1-value/size)*100;
+  if(trip>Math.min(rules.sl*.7,c.impact*2))return`buying and selling at once would lose ${trip.toFixed(1)}%`;
+  const x={type:'buy',sym:t.sym,mint:t.addr,spent:size,value};
+  if(!c.real){S.dayBuys++;open({...x,t0:now()},o.outAmount,size+c.practiceFee);return''}
+  const bal=await api.balance();if(bal<size+c.reserve)return`not enough SOL (${sol(bal)}, need ${sol(size+c.reserve)})`;
   if(await api.tokens(t.addr)>0n)return'wallet already holds this coin';
   const again=blocked();if(again)return again;
-  await send(x,{...q,...quoteFor(SOL,t.addr,c.size,c.slip,true)},c.size+c.prio+10000000);return''}
+  await send(x,{...q,...quoteFor(SOL,t.addr,size,c.slip,true)},size+c.prio+10000000);return''}
 
  async function sell(p,why){if(S.pending)return;
   if(!c.real){const q=quoteFor(p.mint,SOL,p.qty,c.slip),o=await api.order(q);checkOrder(o,q);return finish(p,Math.max(0,Number(o.outAmount)-c.practiceFee),why)}
@@ -151,17 +167,17 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
   await send({type:'sell',sym:p.sym,mint:p.mint,why},quoteFor(p.mint,SOL,qty,slip,true),c.prio+10000000)}
 
  function reason(p){const r=(p.value/p.spent-1)*100;
-  if(flag('SELLALL'))return'SELLALL';if(lossHit())return'daily loss limit';
-  if(r>=c.tp)return'take profit';if(r<=-c.sl)return'stop loss';
-  if(p.peak>p.spent*1.1&&p.value<=p.peak*(1-c.trail/100))return'trailing stop';
-  if(now()-p.t0>=c.hold*60000)return'time limit';return''}
+  if(flag('SELLALL'))return'SELLALL';
+  if(r>=rules.tp)return'take profit';if(r<=-rules.sl)return'stop loss';
+  if(p.peak>p.spent*1.1&&p.value<=p.peak*(1-rules.trail/100))return'trailing stop';
+  if(now()-p.t0>=rules.hold*60000)return'time limit';return''}
  let busy=false;
- async function manage(){if(busy)return;busy=true;try{roll();
+ async function manage(){if(busy)return;busy=true;try{reload();roll();
    if(S.pending){await settle(null);return}
    const fresh=new Set();
    for(const p of S.pos){try{const q=quoteFor(p.mint,SOL,p.qty,c.slip),o=await api.order(q);checkOrder(o,q);p.value=Number(o.outAmount);p.peak=Math.max(p.peak,p.value);p.quotedAt=now();fresh.add(p.mint)}catch(e){log(`no price for ${p.sym}: ${e.message}`)}}
    for(const p of[...S.pos]){try{
-     const quoted=fresh.has(p.mint),why=reason(p);if(why&&(quoted||why==='SELLALL'||now()-p.t0>=c.hold*60000))await sell(p,why);
+     const quoted=fresh.has(p.mint),why=reason(p);if(why&&(quoted||why==='SELLALL'||now()-p.t0>=rules.hold*60000))await sell(p,why);
      if(S.pending)break}catch(e){log(`problem with ${p.sym}: ${e.message}`)}}
    save()}finally{busy=false}}
 
@@ -179,10 +195,10 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
  const screen=t=>{for(const a of AGENTS){if(a.k==='K')continue;const o=a.run(t);if(!o.ok)return`${a.name}: ${o.note}`}return''};
  let said='';
  async function scan(){if(busy)return;busy=true;try{
-   const why=blocked();if(why){if(why!==said)log('not buying: '+why);said=why;return}said='';
+   reload();await startDay();const why=blocked();if(why){if(why!==said)log('not buying: '+why);said=why;return}said='';
    const t=await candidate();if(!t||screen(t))return;
    const no=await buy(t);if(no)log(`skipped ${t.sym}: ${no}`);save()}finally{busy=false}}
- return{scan,manage,buy,sell,screen,blocked,state:()=>S,save}}
+ return{scan,manage,buy,sell,screen,blocked,state:()=>S,save,rules:()=>rules}}
 
 /* the two transactions built here (unsigned): close an empty token account, and a plain SOL transfer */
 const B58='123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
@@ -210,9 +226,9 @@ async function main(){
   const w=s.closed.filter(x=>x.pnl>0).length;console.log(`closed: ${s.closed.length} (${w} won, ${s.closed.length-w} lost) · total ${sol(s.total)} · ${s.day}: ${sol(s.dayPnl)}`);
   s.pos.forEach(p=>console.log(`open: ${p.sym} ${((p.value/p.spent-1)*100).toFixed(1)}% ${p.mint}`));if(s.pending)console.log('pending:',s.pending.type,s.pending.sym);return}
  need(c,['jupKey']);
- if(cmd==='check'){await api.order({inputMint:SOL,outputMint:'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',amount:String(c.size)});console.log('Jupiter: ok');
+ if(cmd==='check'){await api.order({inputMint:SOL,outputMint:'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',amount:'10000000'});console.log('Jupiter: ok');
   if(c.wallet||c.walletId){await checkWallet();console.log('Privy: ok\nwallet balance:',sol(await api.balance()))}else console.log('No wallet set (fine for practice).');
-  console.log('mode:',c.mode,'· per trade',sol(c.size),'· daily loss limit',sol(c.dailyLoss));return}
+  console.log('mode:',c.mode,'·',describe(readRules(__dirname,strategy().D)));return}
  if(cmd)throw new Error('Unknown command: '+cmd);
  if(c.real){if(!c.confirmed)throw new Error('Real trading is off. To switch it on, read REAL_TRADING.md and set REAL_TRADING_CONFIRM.');await checkWallet()}
  /* one copy at a time */
@@ -221,8 +237,8 @@ async function main(){
  fs.writeFileSync(lock,String(process.pid));process.on('exit',()=>{try{fs.unlinkSync(lock)}catch(e){}});for(const s of['SIGINT','SIGTERM'])process.on(s,()=>process.exit(0));
  const feeds=require('./feeds.js'),t=createTrader({c,api,feeds,dir:__dirname,log:m=>console.log(new Date().toISOString().slice(11,19),m)});
  console.log(c.real?'*** REAL TRADING: this spends real money ***':'PRACTICE: real market quotes, no money is spent');
- console.log(`per trade ${sol(c.size)} · max ${c.maxOpen} open · ${c.maxBuys} buys a day · daily loss limit ${sol(c.dailyLoss)}`);
+ console.log(describe(t.rules())+(c.real?'':` · practice balance ${sol(c.practiceStart)}`));
  for(;;){try{await t.manage();await t.scan()}catch(e){console.error('error:',e.message)}await sleep(2000)}}
 
-module.exports={settings,services,createTrader,transferTx,closeTx,strategy};
+module.exports={readRules,settings,services,createTrader,transferTx,closeTx,strategy};
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exit(1)});
