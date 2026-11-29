@@ -47,7 +47,9 @@ To go back to practice, press **Stop**, wait until no positions are open, then r
 ## Trading rules
 Change them on the dashboard under **Trading rules**; they reach the bot automatically (in real mode see "Web control with real money").
 
-Defaults: 10% of equity per trade, 4 open positions, **no daily buy limit and no daily loss limit**, take profit 40%, stop loss 15%, trailing stop 10%, max hold 30 minutes. Equity means wallet SOL plus what open positions would sell for. The daily loss limit stops new buys; open positions still follow the exit rules.
+Defaults: 5% of equity per trade, 4 open positions, **no daily buy limit and no daily loss limit**, take profit 40%, stop loss 15%, trailing stop 10%, max hold 30 minutes. Equity means wallet SOL plus what open positions would sell for. The daily loss limit stops new buys; open positions still follow the exit rules.
+
+Learning from rug pulls is on by default and also applies with real money. It can only make buying rules stricter. It cannot be reset from the web while real rules are locked: delete `trader-learned.json` and restart. See [README.md](README.md).
 
 ## Other settings (`.env`)
 | Name | Default | Meaning |

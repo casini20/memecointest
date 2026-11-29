@@ -2,16 +2,17 @@
 /* The bot. It trades for ONE wallet: yours. runner.js starts it and the dashboard shows and controls it.
    This file opens no port. Needs Node 18+ and a Jupiter API key. Setup: README.md and REAL_TRADING.md
      node trader.js                  run on its own, without the dashboard (practice unless TRADER_MODE=real)
-   Trading rules come from trader-settings.json (made in the dashboard: Trading rules). Without it: 10% of equity
+   Trading rules come from trader-settings.json (made in the dashboard: Trading rules). Without it: 5% of equity
    per trade, 4 open positions, no daily limits.
      node trader.js check            test keys and wallet, trade nothing
      node trader.js status           show open positions and results
      node trader.js create-wallet    make a new Solana wallet in your Privy app
      node trader.js withdraw <address> <SOL|all> --yes
+   Lessons from rug pulls are kept in trader-learned.json (see learn.js).
    While running: a file named STOP blocks new buys (open positions are still sold by the rules).
    A file named SELLALL sells everything and blocks new buys. */
 'use strict';
-const fs=require('fs'),path=require('path'),strategy=require('./strategy.js');
+const fs=require('fs'),path=require('path'),strategy=require('./strategy.js'),learn=require('./learn.js');
 const SOL='So11111111111111111111111111111111111111112',LAM=1e9,CAIP='solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp';
 const ADDR=/^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const sol=l=>(l/LAM).toFixed(5)+' SOL',sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -35,7 +36,8 @@ function need(c,keys){const names={jupKey:'JUPITER_API_KEY',appId:'PRIVY_APP_ID'
  const miss=keys.filter(k=>!c[k]).map(k=>names[k]);if(miss.length)throw new Error('Missing in .env: '+miss.join(', '))}
 
 /* trading rules, same names and ranges as the dashboard sliders; 0 switches a daily limit off */
-const RANGE={sizePct:[1,50],maxPos:[1,12],maxBuys:[0,200],dayLoss:[0,90],tp:[5,200],sl:[3,50],trail:[3,40],hold:[1,120],minLiq:[5000,100000],maxTop10:[10,80],minVol:[1,10],minScore:[20,95],maxDev:[0,30],minLp:[0,100],maxInsPct:[0,60],minDevAge:[0,30]};
+const RANGE={sizePct:[1,50],maxPos:[1,12],maxBuys:[0,200],dayLoss:[0,90],tp:[5,200],sl:[3,50],trail:[3,40],hold:[1,120],minLiq:[5000,100000],maxTop10:[10,80],minVol:[1,10],minScore:[20,95],maxDev:[0,30],minLp:[0,100],maxInsPct:[0,60],minDevAge:[0,30],
+ minAge:[0,20],maxTop1:[1,50],minHolders:[0,1000],maxWarns:[0,6],maxInsiders:[0,200],liqDrop:[0,80],learn:[0,1]};
 function readRules(dir,D){let given={};const f=path.join(dir,'trader-settings.json');
  if(fs.existsSync(f)){try{given=JSON.parse(fs.readFileSync(f,'utf8'))}catch(e){throw new Error('trader-settings.json is not valid JSON')}if(!given||typeof given!=='object')throw new Error('trader-settings.json is not valid')}
  const out={};for(const[k,[min,max]]of Object.entries(RANGE)){const v=given[k]===undefined?D[k]:given[k];if(typeof v!=='number'||!(v>=min&&v<=max))throw new Error(`trader-settings.json: ${k} must be a number from ${min} to ${max}`);out[k]=v}
@@ -72,18 +74,24 @@ function services(c,fetchFn){
   blockhash:async()=>(await rpc('getLatestBlockhash',[{commitment:'finalized'}])).value.blockhash}}
 
 /* ---------- trader ---------- */
-function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=150000,retryMs=1500,control=()=>false}){
+function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=150000,retryMs=1500,studyMs=180000,control=()=>false}){
  const {D,AGENTS,cfg}=strategy(),FILE=path.join(dir,`trader-state-${c.mode}.json`),flag=n=>fs.existsSync(path.join(dir,n))||control(n);
  const empty=start=>({wallet:c.wallet,start,pos:[],pending:null,closed:[],seen:[],day:'',dayEq:0,dayPnl:0,dayBuys:0,total:0,trades:0,wins:0,buys:0});
  let S=empty(c.real?0:c.practiceStart);
- let rules=readRules(dir,D),shown=JSON.stringify(rules),bad='';Object.assign(cfg,rules);
+ /* what was learned from rug pulls, kept apart from the trade records and shared by practice and real */
+ const LEARNED=path.join(dir,'trader-learned.json');let LN=learn.fresh();
+ try{if(fs.existsSync(LEARNED))LN={...LN,...JSON.parse(fs.readFileSync(LEARNED,'utf8'))}}catch(e){throw new Error('trader-learned.json is damaged. Repair it, or delete it to forget the lessons.')}
+ /* rules: yours. cfg: what is enforced, which is yours made stricter by the lessons */
+ let rules=readRules(dir,D),shown=JSON.stringify(rules),bad='';
+ const enforce=()=>Object.assign(cfg,learn.effective(rules,LN));enforce();
  /* re-read while running; a broken file keeps the last good rules */
- function reload(){try{const r=readRules(dir,D),j=JSON.stringify(r);bad='';if(j!==shown){rules=r;shown=j;Object.assign(cfg,r);log('new rules: '+describe(r))}}catch(e){if(e.message!==bad)log(e.message+' · keeping the previous rules');bad=e.message}}
+ function reload(){try{const r=readRules(dir,D),j=JSON.stringify(r);bad='';if(j!==shown){rules=r;shown=j;enforce();log('new rules: '+describe(r))}}catch(e){if(e.message!==bad)log(e.message+' · keeping the previous rules');bad=e.message}}
  if(fs.existsSync(FILE)){const old=JSON.parse(fs.readFileSync(FILE,'utf8'));S={...S,...old}; /* a damaged file throws: never start over it */
   if(old.trades===undefined){S.trades=S.closed.length;S.wins=S.closed.filter(x=>x.pnl>0).length;S.buys=S.trades+S.pos.length}
   if(c.real&&S.wallet!==c.wallet&&(S.pos.length||S.pending))throw new Error('The saved positions belong to another wallet. Check WALLET_ADDRESS.');S.wallet=c.wallet}
  const write=(f,data)=>{fs.writeFileSync(f+'.tmp',data);fs.renameSync(f+'.tmp',f)};
  const save=()=>write(FILE,JSON.stringify(S,null,1));
+ const saveLearned=()=>write(LEARNED,JSON.stringify(LN,null,1));
  /* what only the dashboard needs: agent scores, decisions, coin details and the balance line. Losing it loses no money data. */
  const VIEW=path.join(dir,`trader-view-${c.mode}.json`);
  const blank=()=>({st:AGENTS.map(()=>({p:0,f:0,s:'idle',n:'waiting',h:[]})),chips:[],tok:{},hist:[],recent:[],pk:0,dd:0,cash:0,n:0,filt:0,chip:'READY',vd:'waiting for the first coin…',lastOk:0});
@@ -115,10 +123,12 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
   if(rules.maxBuys>0&&S.dayBuys>=rules.maxBuys)return'daily buy limit reached';return''}
 
  function finish(p,got,why){const pnl=got-p.cost;roll();S.dayPnl+=pnl;S.total+=pnl;S.pos=S.pos.filter(x=>x.mint!==p.mint);S.pending=null;S.trades++;if(pnl>0)S.wins++;
-  S.closed.unshift({at:now(),sym:p.sym,mint:p.mint,cost:p.cost,got,pnl,why,dur:now()-p.t0});S.closed.length=Math.min(S.closed.length,500);save();
+  S.closed.unshift({at:now(),sym:p.sym,mint:p.mint,cost:p.cost,got,pnl,why,dur:now()-p.t0,feat:p.feat,liq0:p.liq0,px0:p.px0});S.closed.length=Math.min(S.closed.length,500);save();
+  /* every losing trade gets a second look a few minutes later, when a rug has become visible */
+  if(pnl<0&&!why.startsWith('no longer in wallet')){LN.queue.push({mint:p.mint,sym:p.sym,cost:p.cost,got,feat:p.feat,liq0:p.liq0,px0:p.px0,due:now()+(why==='liquidity drop'?Math.min(studyMs,60000):studyMs),tries:0,mode:c.mode});if(LN.queue.length>100)LN.queue.shift();saveLearned()}
   const t=V.tok[p.mint];if(t)t.hist=p.hist;V.cash+=got;marked=0;V.chip='TRADE CLOSED · '+p.sym;V.vd=`${p.sym} sold (${shownWhy(why)}) → ${pnl>=0?'+':''}${sol(pnl)}`;saveView(true);
   log(`SOLD ${p.sym} (${why}) · result ${sol(pnl)} · today ${sol(S.dayPnl)}`)}
- function open(x,qty,cost){S.pos.push({sym:x.sym,mint:x.mint,qty:String(qty),spent:x.spent,cost,value:x.value,peak:x.value,t0:x.t0,quotedAt:now(),fails:0,hist:[1]});S.pending=null;S.buys++;save();
+ function open(x,qty,cost){S.pos.push({sym:x.sym,mint:x.mint,qty:String(qty),spent:x.spent,cost,value:x.value,peak:x.value,t0:x.t0,quotedAt:now(),fails:0,hist:[1],feat:x.feat,liq0:x.liq0,px0:x.px0});S.pending=null;S.buys++;save();
   V.cash-=cost;marked=0;V.chip='ENTERED · '+x.sym;V.vd=`${x.sym} bought for ${sol(cost)}`;V.chips.forEach(k=>{if(k.id===x.mint){k.ok=true;k.txt='entered'}});
   log(`BOUGHT ${x.sym} for ${sol(cost)} (fees included)`)}
 
@@ -170,7 +180,8 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
   const bq=quoteFor(t.addr,SOL,o.outAmount,c.slip),back=await api.order(bq);checkOrder(back,bq);
   const value=Number(back.outAmount),trip=(1-value/size)*100;
   if(trip>Math.min(rules.sl*.7,c.impact*2))return`buying and selling at once would lose ${trip.toFixed(1)}%`;
-  const x={type:'buy',sym:t.sym,mint:t.addr,spent:size,value};
+  const x={type:'buy',sym:t.sym,mint:t.addr,spent:size,value,liq0:t.liq,px0:t.px,
+   feat:{liq:t.liq,lp:t.lp,top10:t.top10,top1:t.top1,devPct:t.devPct,insPct:t.insPct,ins:t.ins,holders:t.holders,warns:t.warns,devAge:t.devAge>=99?null:t.devAge,age:t.age,score:t.score,creator:t.creator}};
   if(!c.real){const late=blocked();if(late)return late;S.dayBuys++;open({...x,t0:now()},o.outAmount,size+c.practiceFee);return''}
   const bal=await api.balance();if(bal<size+c.reserve)return`not enough SOL (${sol(bal)}, need ${sol(size+c.reserve)})`;
   if(await api.tokens(t.addr)>0n)return'wallet already holds this coin';
@@ -186,21 +197,42 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
 
  function reason(p){const r=(p.value/p.spent-1)*100;
   if(flag('SELLALL'))return'SELLALL';
+  if(p.dropped)return'liquidity drop';
   if(r>=rules.tp)return'take profit';if(r<=-rules.sl)return'stop loss';
   if(p.peak>p.spent*1.1&&p.value<=p.peak*(1-rules.trail/100))return'trailing stop';
   if(now()-p.t0>=rules.hold*60000)return'time limit';return''}
+ const get=async p=>{const r=await feeds(p);if(r.status>=400)return null;if(!r.body.error)V.lastOk=now();return r.body};
+ /* get out as soon as the pool of a held coin shrinks: that is how many rug pulls start */
+ async function watchPools(){if(!(cfg.liqDrop>0)||!S.pos.length)return;let t;
+  const j=await Promise.race([get('/api/live?a='+S.pos.map(p=>p.mint).join(',')).catch(()=>null),new Promise(r=>{t=setTimeout(r,2500,null)})]);clearTimeout(t);
+  if(j)for(const p of S.pos){const x=j[p.mint];if(!x||x.liq==null)continue;
+   if(!p.liq0){p.liq0=x.liq;continue}
+   const fell=(1-x.liq/p.liq0)*100;if(fell>=cfg.liqDrop&&!p.dropped){p.dropped=true;log(`WARNING: liquidity of ${p.sym} fell ${fell.toFixed(0)}%, selling`)}}}
+ /* look back at one losing trade that is due; runs beside the trading loop so it never delays a sale */
+ let studying=false;
+ async function study(){if(studying)return;const job=LN.queue.find(x=>now()>=x.due);if(!job)return;studying=true;try{
+   const ask=async u=>{try{return await get(u)}catch(e){return null}};
+   const[lv,report]=await Promise.all([ask('/api/live?a='+job.mint),ask(`/api/safety?mint=${job.mint}&again=1`)]);
+   if(!LN.queue.includes(job))return; /* forgotten while we were looking */
+   const live=lv&&lv[job.mint];
+   if(!live&&!report&&++job.tries<3){job.due=now()+60000;saveLearned();return}
+   LN.queue.splice(LN.queue.indexOf(job),1);
+   const x=learn.study({L:LN,rules,trade:job,live,report,closed:S.closed,now:now()});
+   if(x){enforce();log(`LESSON from ${x.sym}: ${x.cause} · ${x.changes.join(' · ')}`)}
+   saveLearned()}finally{studying=false}}
+ function forget(){LN=learn.fresh();enforce();saveLearned();log('lessons forgotten, your own rules apply again')}
  let busy=false;
  async function manage(){if(busy)return;busy=true;try{reload();roll();
    if(S.pending){await settle(null);return}
+   await watchPools();
    const fresh=new Set();
    for(const p of S.pos){try{const q=quoteFor(p.mint,SOL,p.qty,c.slip),o=await api.order(q);checkOrder(o,q);p.value=Number(o.outAmount);p.peak=Math.max(p.peak,p.value);p.quotedAt=now();fresh.add(p.mint);(p.hist=p.hist||[1]).push(+(p.value/p.spent).toFixed(5));if(p.hist.length>240)p.hist.shift()}catch(e){log(`no price for ${p.sym}: ${e.message}`)}}
    for(const p of[...S.pos]){try{
-     const quoted=fresh.has(p.mint),why=reason(p);if(why&&(quoted||why==='SELLALL'||now()-p.t0>=rules.hold*60000))await sell(p,why);
+     const quoted=fresh.has(p.mint),why=reason(p);if(why&&(quoted||why==='SELLALL'||why==='liquidity drop'||now()-p.t0>=rules.hold*60000))await sell(p,why);
      if(S.pending)break}catch(e){log(`problem with ${p.sym}: ${e.message}`)}}
    save()}finally{busy=false}}
 
  const queue=[],BATCH=5;let lastFresh=0,lastPools=0,slowUntil=0;
- const get=async p=>{const r=await feeds(p);if(r.status>=400)return null;if(!r.body.error)V.lastOk=now();return r.body};
  /* GeckoTerminal allows only a few calls a minute, DexScreener many more */
  async function refill(){
   const add=j=>((j&&j.pools)||[]).slice().sort((a,b)=>a.created-b.created).forEach(p=>{if(!S.seen.includes(p.addr)&&now()/1000-p.created<1800&&!queue.some(x=>x.addr===p.addr))queue.push(p)});
@@ -208,16 +240,25 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
   if(now()-lastFresh>=3000){lastFresh=now();jobs.push(get('/api/fresh').then(add).catch(()=>{}))}
   if(now()-lastPools>=20000){lastPools=now();jobs.push(get('/api/pools').then(add).catch(()=>{}))}
   await Promise.all(jobs);
-  if(queue.length>40)queue.splice(0,queue.length-40)}
+  for(let i=queue.length-1;i>=0;i--)if(now()/1000-queue[i].created>=1860)queue.splice(i,1); /* too old by now */
+  if(queue.length>150)queue.splice(0,queue.length-150)}
  /* the newest few coins, their safety reports fetched side by side */
  async function candidates(){await refill();if(now()<slowUntil)return[];
-  const batch=[];while(batch.length<BATCH&&queue.length){const p=queue.pop();if(ADDR.test(p.addr)&&p.addr!==SOL&&!S.seen.includes(p.addr))batch.push(p)}
-  return(await Promise.all(batch.map(async p=>{let r;try{r=await feeds('/api/safety?mint='+p.addr)}catch(e){r={status:502,body:{error:e.message}}}
+  /* newest first, but only coins old enough; younger ones wait in line */
+  const old=p=>Math.round((now()/1000-p.created)/60)>=cfg.minAge,batch=[];
+  for(let i=queue.length-1;i>=0&&batch.length<BATCH;i--){const p=queue[i];
+   if(!ADDR.test(p.addr)||p.addr===SOL||S.seen.includes(p.addr)){queue.splice(i,1);continue}
+   if(old(p)&&!(p.retry>now())){queue.splice(i,1);batch.push(p)}}
+  if(!batch.length)return[];
+  /* the figures may be minutes old by now, so judge each coin on fresh ones */
+  const j=await get('/api/live?a='+batch.map(p=>p.addr).join(',')).catch(()=>null);
+  const ready=batch.filter(p=>{const x=j&&j[p.addr];if(x&&x.liq!=null)return true;p.retry=now()+15000;queue.push(p);return false});
+  return(await Promise.all(ready.map(async p=>{const x=j[p.addr],ds=String(p.id).startsWith('ds_'),buyers=ds?x.buys:p.buyers,fell=ds&&p.liq>0?(1-x.liq/p.liq)*100:0;let r;try{r=await feeds('/api/safety?mint='+p.addr)}catch(e){r={status:502,body:{error:e.message}}}
    /* asked too fast: keep the coin and ease off, instead of dropping it */
    if(r.status>=400&&/\b429\b/.test(r.body.error||'')){slowUntil=now()+30000;queue.push(p);return null}
    if(r.status>=400){seen(p.addr);return null}
    const sf=r.body;
-   return{pool:p,sym:String(p.sym).replace(/[^A-Za-z0-9_.$-]/g,'').slice(0,11),addr:p.addr,age:Math.round((now()/1000-p.created)/60),liq:p.liq,vol:p.vol,smart:Math.min(4,Math.floor(p.buyers/8)),sent:p.buys+p.sells?p.buys/(p.buys+p.sells):.5,devAge:sf.devAge==null?99:sf.devAge,mint:sf.mint,honey:sf.honey,devPct:sf.devPct,top10:sf.top10,dng:sf.dng||[],lp:sf.lp,insPct:sf.insPct||0,risks:sf.risks||[],buys:p.buys,sells:p.sells}}))).filter(Boolean)}
+   return{pool:p,sym:String(p.sym).replace(/[^A-Za-z0-9_.$-]/g,'').slice(0,11),addr:p.addr,age:Math.round((now()/1000-p.created)/60),liq:x.liq,px:x.px,fell,vol:x.vol,smart:Math.min(4,Math.floor(buyers/8)),sent:x.buys+x.sells?x.buys/(x.buys+x.sells):.5,top1:sf.top1||0,holders:sf.holders,warns:sf.warns||0,ins:sf.ins||0,creator:sf.creator,badDev:!!(cfg.learn&&sf.creator&&LN.creators.includes(sf.creator)),devAge:sf.devAge==null?99:sf.devAge,mint:sf.mint,honey:sf.honey,devPct:sf.devPct,top10:sf.top10,dng:sf.dng||[],lp:sf.lp,insPct:sf.insPct||0,risks:sf.risks||[],buys:x.buys,sells:x.sells}}))).filter(Boolean)}
  function seen(a){S.seen.push(a);if(S.seen.length>5000)S.seen.splice(0,1000)}
  /* run the agents in order and remember every verdict for the dashboard; returns the index of the one that said no, or -1 */
  const gate=AGENTS.findIndex(a=>a.k==='K'),skipped=()=>c.real?[]:rules.off; /* with real money every check always runs */
@@ -266,8 +307,10 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
   const closed=S.closed.slice(0,200).map(x=>({at:x.at,id:x.mint,sym:x.sym,pnl:L(x.pnl),pct:x.cost?(x.got/x.cost-1)*100:0,why:shownWhy(x.why),dur:x.dur||0}));
   const today=S.day===new Date(now()).toISOString().slice(0,10)?S.dayPnl:0;
   return{tok,s:{start:L(S.start),cash:L(c.real?V.cash:S.start+S.total-invested()),real:L(S.total),today:L(today),pos,closed,hist:V.hist.map(([x,e])=>[x,L(e)]),pk:L(V.pk),dd:V.dd,st:V.st,chips:V.chips,chip:V.chip,vd:V.vd,
+   learned:{lessons:LN.lessons.slice(0,15),creators:LN.creators.length,waiting:LN.queue.length,
+    active:rules.learn?Object.keys(LN.rules).filter(k=>learn.TUNE[k]&&cfg[k]!==rules[k]).map(k=>({k,name:learn.TUNE[k].label,unit:learn.TUNE[k].unit,yours:rules[k],now:cfg[k]})):[]},
    n:V.n,recent:V.recent,filt:V.filt,ent:S.buys,exits:S.trades,wins:S.wins,px:S.pos.length?Math.min(...S.pos.map(p=>p.quotedAt)):0,queued:queue.length,lastOk:V.lastOk}}}
- return{scan,manage,mark,buy,sell,reset,dashboard,blocked,saveView,state:()=>S,save,rules:()=>rules}}
+ return{scan,manage,mark,study,forget,buy,sell,reset,dashboard,blocked,saveView,state:()=>S,save,rules:()=>rules}}
 
 const shownWhy=w=>w==='SELLALL'?'sold with Stop':w;
 /* the two transactions built here (unsigned): close an empty token account, and a plain SOL transfer */
@@ -313,7 +356,7 @@ async function launch(c,api,{log,control}){
  const trader=createTrader({c,api,feeds:require('./feeds.js'),dir:__dirname,log,control});
  log(c.real?'*** REAL TRADING: this spends real money ***':'PRACTICE: real market quotes, no money is spent');
  log(describe(trader.rules())+(c.real?'':` · practice account ${sol(trader.state().start+trader.state().total)}`));
- trader.done=(async()=>{for(;;){for(const step of[trader.manage,trader.scan,trader.mark])try{await step()}catch(e){log('error: '+e.message)}await sleep(500)}})();
+ trader.done=(async()=>{for(;;){trader.study().catch(e=>log('could not study a loss: '+e.message));for(const step of[trader.manage,trader.scan,trader.mark])try{await step()}catch(e){log('error: '+e.message)}await sleep(500)}})();
  return trader}
 
 module.exports={RANGE,launch,loadEnv,readRules,settings,services,createTrader,transferTx,closeTx,strategy};

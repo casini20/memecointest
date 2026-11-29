@@ -41,6 +41,12 @@ async function prices(list){const best={};if(list.length)for(const p of await de
   const a=p.baseToken.address,liq=liqOf(p),px=f(p.priceUsd);if(px>0&&(!best[a]||liq>best[a][1]))best[a]=[px,liq]}
  return Object.fromEntries(Object.entries(best).map(([a,v])=>[a,v[0]]))}
 
+/* for the bot only: what the pools look like right now. liq is null when DexScreener does not report it. */
+async function live(list){const best={};if(list.length)for(const p of await dexPairs(list,2000)){if(p.chainId!=='solana')continue;
+  const a=(p.baseToken||{}).address;if(!list.includes(a))continue;if(!best[a]||liqOf(p)>liqOf(best[a]))best[a]=p}
+ return Object.fromEntries(Object.entries(best).map(([a,p])=>{const tx=(p.txns||{}).m5||{},l=(p.liquidity||{}).usd;
+  return[a,{px:f(p.priceUsd),liq:l===undefined||l===null?null:f(l),vol:spike(p.volume),buys:f(tx.buys),sells:f(tx.sells)}]}))}
+
 /* api/coin.py */
 async function coin(mint){const list=(await dexPairs([mint],2000)).filter(p=>p.chainId==='solana');if(!list.length)return{};
  const p=list.reduce((m,x)=>liqOf(x)>liqOf(m)?x:m);
@@ -62,14 +68,21 @@ function missing(r){const t=r.token||{},m=[];
  if(!isNum(r.creatorBalance))m.push('creator balance');
  if(!(r.markets||[]).some(x=>isNum((x.lp||{}).lpLockedPct)))m.push('liquidity lock');
  return m}
-async function safety(mint){const r=await get(`${RC}/v1/tokens/${mint}/report`,300000),gaps=missing(r);
+/* the lock of the biggest pool counts: a locked side pool does not protect the main one */
+function mainLock(markets){const m=markets.filter(x=>isNum((x.lp||{}).lpLockedPct)).map(x=>[f(x.lp.baseUSD)+f(x.lp.quoteUSD),f(x.lp.lpLockedPct)]);
+ const top=Math.max(...m.map(x=>x[0]));return top>0?Math.min(...m.filter(x=>x[0]===top).map(x=>x[1])):Math.max(...m.map(x=>x[1]))}
+async function safety(mint,again){const url=`${RC}/v1/tokens/${mint}/report`;if(again)cache.delete(url);
+ const r=await get(url,300000),gaps=missing(r);
  if(gaps.length)throw new Error('RugCheck data incomplete: '+gaps.join(', '));
- const vaults=new Set(),locked=[];
- for(const m of r.markets||[]){[m.pubkey,m.liquidityA,m.liquidityB].forEach(v=>v&&vaults.add(v));if(isNum((m.lp||{}).lpLockedPct))locked.push(f(m.lp.lpLockedPct))}
+ const vaults=new Set();
+ for(const m of r.markets||[])[m.pubkey,m.liquidityA,m.liquidityB].forEach(v=>v&&vaults.add(v));
+ for(const[a,k]of Object.entries(r.knownAccounts||{}))if(String((k||{}).type).toUpperCase()==='AMM')vaults.add(a);
  const hold=r.topHolders.filter(h=>!vaults.has(h.address)&&!vaults.has(h.owner)),sup=f(r.token.supply),risks=r.risks||[];
  return{mint:r.mintAuthority===null&&r.freezeAuthority===null,honey:r.rugged,devPct:round(f(r.creatorBalance)/sup*100,2),
   top10:round(hold.slice(0,10).reduce((s,h)=>s+f(h.pct),0),1),insPct:round(hold.filter(h=>h.insider).reduce((s,h)=>s+f(h.pct),0),1),
-  ins:Math.trunc(f(r.graphInsidersDetected)),lp:Math.max(...locked),
+  ins:Math.trunc(f(r.graphInsidersDetected)),lp:mainLock(r.markets),
+  top1:round(Math.max(0,...hold.map(h=>f(h.pct))),1),holders:f(r.totalHolders)>0?Math.trunc(f(r.totalHolders)):null,
+  warns:risks.filter(x=>String(x.level).toLowerCase()==='warn').length,creator:typeof r.creator==='string'&&MINT.test(r.creator)?r.creator:null,
   dng:risks.filter(x=>String(x.level).toLowerCase()==='danger').map(x=>String(x.name).slice(0,50)).slice(0,3),
   devAge:await devAge(r.creator),risks:risks.slice(0,6).map(x=>({n:String(x.name).slice(0,60),l:String(x.level).slice(0,12)}))}}
 
@@ -83,13 +96,14 @@ async function rate(){const r=((await get('https://api.coinbase.com/v2/exchange-
  if(!(eur>0&&usd>0))throw new Error('rate unavailable');return{eur,usd}}
 
 /* answers the same /api routes as the Python files */
-module.exports=async function feeds(url){const u=new URL(url,'http://x'),q=u.searchParams,mint=q.get('mint')||'';
+module.exports=async function feeds(url){const u=new URL(url,'http://x'),q=u.searchParams,mint=q.get('mint')||'',list=String(q.get('a')||'').split(',').filter(a=>MINT.test(a)).slice(0,30);
  const ok=body=>({status:200,body}),bad=(status,error)=>({status,body:{error}});
  try{
   if(u.pathname==='/api/fresh'||u.pathname==='/api/pools'){try{return ok({pools:await(u.pathname==='/api/pools'?pools():fresh())})}catch(e){return ok({pools:[],error:e.message})}}
   if(u.pathname==='/api/rate')return ok(await rate());
-  if(u.pathname==='/api/prices')return ok(await prices(String(q.get('a')||'').split(',').filter(a=>MINT.test(a)).slice(0,30)));
+  if(u.pathname==='/api/prices')return ok(await prices(list));
+  if(u.pathname==='/api/live')return ok(await live(list));
   if(u.pathname==='/api/balance'){const a=q.get('a')||'';if(!MINT.test(a))return bad(400,'bad address');try{return ok(await balance(a))}catch(e){return bad(502,'balance unavailable')}}
-  if(u.pathname==='/api/safety'||u.pathname==='/api/coin'){if(!MINT.test(mint))return bad(400,'bad mint');return ok(await(u.pathname==='/api/coin'?coin(mint):safety(mint)))}
+  if(u.pathname==='/api/safety'||u.pathname==='/api/coin'){if(!MINT.test(mint))return bad(400,'bad mint');return ok(await(u.pathname==='/api/coin'?coin(mint):safety(mint,q.get('again')==='1')))}
   return bad(404,'Not found')}
  catch(e){return bad(502,e.message)}};

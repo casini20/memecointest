@@ -42,6 +42,14 @@ def missing(rep):
     if not any(is_num((x.get("lp") or {}).get("lpLockedPct")) for x in rep.get("markets") or []): m.append("liquidity lock")
     return m
 
+def main_lock(markets):
+    """The lock of the biggest pool counts: a locked side pool does not protect the main one. Mirrored in feeds.js."""
+    m = [(f(x["lp"].get("baseUSD")) + f(x["lp"].get("quoteUSD")), f(x["lp"]["lpLockedPct"]))
+         for x in markets if is_num((x.get("lp") or {}).get("lpLockedPct"))]
+    if not m: return None
+    top = max(v for v, _ in m)
+    return min(p for v, p in m if v == top) if top > 0 else max(p for _, p in m)
+
 class handler(BaseHTTPRequestHandler):
     def do_GET(self):
         mint = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("mint", [""])[0]
@@ -53,10 +61,10 @@ class handler(BaseHTTPRequestHandler):
             rep = json.load(urllib.request.urlopen(req, timeout=8))
             gaps = missing(rep)
             if gaps: raise ValueError("RugCheck data incomplete: " + ", ".join(gaps))
-            vaults, locked = set(), []                    # pool vaults are not real holders
+            vaults = set()                                # pool vaults are not real holders
             for m in rep.get("markets") or []:
                 vaults |= {m.get("pubkey"), m.get("liquidityA"), m.get("liquidityB")}
-                if (m.get("lp") or {}).get("lpLockedPct") is not None: locked.append(f(m["lp"]["lpLockedPct"]))
+            vaults |= {a for a, k in (rep.get("knownAccounts") or {}).items() if str((k or {}).get("type")).upper() == "AMM"}
             vaults.discard(None)
             hold = [h for h in rep.get("topHolders") or [] if h.get("address") not in vaults and h.get("owner") not in vaults]
             sup, risks = f((rep.get("token") or {}).get("supply")), rep.get("risks") or []
@@ -66,7 +74,11 @@ class handler(BaseHTTPRequestHandler):
                 "top10": round(sum(f(h.get("pct")) for h in hold[:10]), 1),
                 "insPct": round(sum(f(h.get("pct")) for h in hold if h.get("insider")), 1),   # supply held by wallets RugCheck marks as insiders
                 "ins": int(f(rep.get("graphInsidersDetected"))),
-                "lp": max(locked) if locked else None,                                         # % of LP locked or burned (best market)
+                "lp": main_lock(rep.get("markets") or []),                                     # % of LP locked or burned (biggest pool)
+                "top1": round(max([f(h.get("pct")) for h in hold] or [0]), 1),
+                "holders": int(f(rep.get("totalHolders"))) or None,
+                "warns": len([r for r in risks if str(r.get("level")).lower() == "warn"]),
+                "creator": rep.get("creator"),
                 "dng": [str(r.get("name"))[:50] for r in risks if str(r.get("level")).lower() == "danger"][:3],
                 "devAge": dev_age(rep.get("creator")),
                 "risks": [{"n": str(r.get("name"))[:60], "l": str(r.get("level"))[:12]} for r in risks[:6]]}, "s-maxage=300")

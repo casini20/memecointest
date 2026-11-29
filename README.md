@@ -33,6 +33,19 @@ Some hosts do not let web visitors reach your port. A Cloudflare "quick tunnel" 
 ## Balance in money
 Under **Balance** you can switch the dashboard's amounts between SOL, euros and dollars, and convert amounts either way. The bot's log lines and the CSV export stay in SOL. It uses the Coinbase price, refreshed every minute, so money values are approximate. The bot itself always works in SOL.
 
+## Rug protection
+Before buying, the bot waits until a coin is 5 minutes old, checks it again on fresh figures and refuses it when, among other things, the biggest pool's liquidity is less than 90% locked or burned, one wallet holds over 10%, it has fewer than 100 holders, RugCheck gives more than 2 warnings, or liquidity is already falling. While holding, it sells when the pool's liquidity falls 30% below what it was at the buy. All of these are under **Trading rules**.
+
+**No filter stops every rug pull.** When liquidity is pulled in one transaction, selling afterwards is too late. Stricter rules also mean fewer buys.
+
+## Learning from rug pulls
+A few minutes after every losing trade the bot looks at the coin again. It counts as a rug when RugCheck marks it rugged, the pool lost 60% or more, the price fell 70% or more, or the trade itself lost at least 30% (or twice your stop loss, if that is more). It then records what happened, blocks the creator wallet, and makes **at most one** rule stricter: preferably one that would have refused that coin while refusing few earlier winners. Sometimes there is no sensible change, and the lesson says so.
+
+- Lessons only make rules stricter than yours, never looser, and stop at fixed limits (see `learn.js`).
+- The dashboard shows them under **Lessons from rug pulls**, where you can switch learning off or **Forget lessons**. Do that if the bot has become so strict that it barely buys.
+- They are kept in `trader-learned.json`, shared by practice and real mode, and survive **Reset**.
+- A handful of trades is little evidence. A lesson can be wrong.
+
 ## Controls
 - The bot runs whether or not the page is open.
 - **Pause:** no new buys. Open positions still follow the exit rules.
@@ -46,7 +59,7 @@ In real mode the web page is limited, see [REAL_TRADING.md](REAL_TRADING.md).
 ## Good to know
 - The `http://IP:PORT` address is not encrypted, so someone who intercepts it could read your key. Use a key you use nowhere else.
 - Free servers can be stopped if you do not log in to the panel for a while. Check the current rules, including whether this kind of app is allowed.
-- Keep `.env`, `runner-state.json` and the `trader-*` files when updating.
+- Keep `.env`, `runner-state.json` and the `trader-*` files when updating. The first start after the rug-protection update raises older saved safety rules to the new defaults.
 - Dollar results from the earlier paper bot are not carried over. Your pause/stop setting and trading rules are.
 - While the server, Jupiter or a data service is down, prices are not checked and stop losses do not work.
 - Speed is limited by the free services. The bot looks for new coins every 3 seconds (DexScreener) and 20 seconds (GeckoTerminal) and checks up to 5 at a time. If RugCheck says it is asked too often, the bot waits 30 seconds.
@@ -67,6 +80,7 @@ A Vercel deployment (Framework Preset **Other**) only shows the dashboard and th
 | `runner.js` | Server: starts the bot, serves the dashboard, takes the controls |
 | `trader.js` | The bot: finds coins, buys and sells, keeps the records |
 | `strategy.js` | Default rules and the screening agents |
+| `learn.js` | Studies rug pulls and tightens the rules |
 | `feeds.js` | Market data from GeckoTerminal, DexScreener and RugCheck |
 | `tunnel.js` | Optional https address through Cloudflare |
 | `public/index.html` | The dashboard |

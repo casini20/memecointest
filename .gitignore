@@ -13,4 +13,6 @@ trader-*.lock
 STOP
 SELLALL
 trader-settings.json
+trader-learned.json
+trader-learned.json.tmp
 trader-settings.json.tmp
