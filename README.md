@@ -46,7 +46,8 @@ In real mode the web page is limited, see [REAL_TRADING.md](REAL_TRADING.md).
 - Keep `.env`, `runner-state.json` and the `trader-*` files when updating.
 - Dollar results from the earlier paper bot are not carried over. Your pause/stop setting and trading rules are.
 - While the server, Jupiter or a data service is down, prices are not checked and stop losses do not work.
-- Jupiter limits how often you may ask for quotes, so with several open positions the bot checks new coins more slowly.
+- Speed is limited by the free services. The bot looks for new coins every 3 seconds (DexScreener) and 20 seconds (GeckoTerminal) and checks up to 5 at a time. If RugCheck says it is asked too often, the bot waits 30 seconds.
+- Jupiter's free plan allows 1 request per second, shared by price checks and buys, so more open positions mean slower rounds. With a [paid plan](https://developers.jup.ag/docs/portal/rate-limits) that allows 10 per second, add `JUPITER_MIN_MS=110` to `.env`.
 - A coin with incomplete RugCheck data is refused.
 - Smart money and sentiment are proxies (unique buyers and buy ratio).
 - Optional: add `SOLANA_RPC_URL=...` to `.env`.

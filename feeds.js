@@ -17,17 +17,17 @@ const liqOf=p=>f((p.liquidity||{}).usd);
 const dexPairs=async(list,ttl)=>(await get(`${DS}/latest/dex/tokens/${list.join(',')}`,ttl)).pairs||[];
 
 /* api/pools.py */
-async function pools(){const j=await get(`${GT}/networks/solana/new_pools?page=1`,60000);
+async function pools(){const j=await get(`${GT}/networks/solana/new_pools?page=1`,20000);
  return(j.data||[]).map(p=>{const a=p.attributes,v=a.volume_usd||{},tx=(a.transactions||{}).m5||{},id=p.relationships.base_token.data.id;
   return{id:p.id,sym:symbol(a.name.split(' / ')[0]),addr:id.slice(id.indexOf('_')+1),created:Date.parse(a.pool_created_at)/1000,
    liq:f(a.reserve_in_usd),vol:spike(v),buys:f(tx.buys),sells:f(tx.sells),buyers:f(tx.buyers)}})}
 
 /* api/fresh.py */
 async function fresh(){const addrs=[];let failed=0,why;
- for(const path of['/token-profiles/latest/v1','/token-boosts/latest/v1']){try{for(const t of await get(DS+path,5000)){const a=t.tokenAddress||'';if(t.chainId==='solana'&&MINT.test(a)&&!addrs.includes(a))addrs.push(a)}}catch(e){failed++;why=e}}
+ for(const path of['/token-profiles/latest/v1','/token-boosts/latest/v1']){try{for(const t of await get(DS+path,3000)){const a=t.tokenAddress||'';if(t.chainId==='solana'&&MINT.test(a)&&!addrs.includes(a))addrs.push(a)}}catch(e){failed++;why=e}}
  if(failed===2)throw why;
  const best=new Map();
- if(addrs.length)for(const p of await dexPairs(addrs.slice(0,30),5000)){const a=(p.baseToken||{}).address;
+ if(addrs.length)for(const p of await dexPairs(addrs.slice(0,30),3000)){const a=(p.baseToken||{}).address;
   if(p.chainId==='solana'&&addrs.includes(a)&&(!best.has(a)||liqOf(p)>liqOf(best.get(a))))best.set(a,p)}
  const out=[],now=Date.now()/1000;
  for(const[a,p]of best){const created=f(p.pairCreatedAt)/1000;if(!created||now-created>7200)continue;

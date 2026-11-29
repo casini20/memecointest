@@ -55,7 +55,7 @@ function services(c,fetchFn){
  const privy=(url,body)=>call('https://api.privy.io/v1'+url,{method:body?'POST':'GET',headers:{'privy-app-id':c.appId,Authorization:'Basic '+Buffer.from(c.appId+':'+c.secret).toString('base64'),'content-type':'application/json'},body:body&&JSON.stringify(body)},'Privy');
  return{
   order:q=>jup('/order?'+new URLSearchParams(q)),
-  execute:b=>jup('/execute',{method:'POST',ms:60000,headers:{'content-type':'application/json'},body:JSON.stringify(b)}),
+  execute:b=>call('https://api.jup.ag/swap/v2/execute',{method:'POST',ms:60000,headers:{'x-api-key':c.jupKey,'content-type':'application/json'},body:JSON.stringify(b)},'Jupiter'), /* its own rate limit, so it does not wait behind quotes */
   sign:async tx=>{const j=await privy(`/wallets/${c.walletId}/rpc`,{method:'signTransaction',params:{transaction:tx,encoding:'base64'}});const s=j.data&&j.data.signed_transaction;if(!s)throw new Error('Privy returned no signed transaction');return s},
   signAndSend:async tx=>(await privy(`/wallets/${c.walletId}/rpc`,{method:'signAndSendTransaction',caip2:CAIP,params:{transaction:tx,encoding:'base64'}})).data.hash,
   walletInfo:()=>privy('/wallets/'+c.walletId),
@@ -199,17 +199,26 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
      if(S.pending)break}catch(e){log(`problem with ${p.sym}: ${e.message}`)}}
    save()}finally{busy=false}}
 
- const queue=[];let lastFresh=0,lastPools=0;
+ const queue=[],BATCH=5;let lastFresh=0,lastPools=0,slowUntil=0;
  const get=async p=>{const r=await feeds(p);if(r.status>=400)return null;if(!r.body.error)V.lastOk=now();return r.body};
- async function candidate(){
+ /* GeckoTerminal allows only a few calls a minute, DexScreener many more */
+ async function refill(){
   const add=j=>((j&&j.pools)||[]).slice().sort((a,b)=>a.created-b.created).forEach(p=>{if(!S.seen.includes(p.addr)&&now()/1000-p.created<1800&&!queue.some(x=>x.addr===p.addr))queue.push(p)});
-  if(now()-lastFresh>5000){lastFresh=now();add(await get('/api/fresh').catch(()=>null))}
-  if(now()-lastPools>60000){lastPools=now();add(await get('/api/pools').catch(()=>null))}
-  if(queue.length>40)queue.splice(0,queue.length-40);
-  const p=queue.pop();if(!p||!ADDR.test(p.addr)||p.addr===SOL)return null;
-  S.seen.push(p.addr);if(S.seen.length>5000)S.seen.splice(0,1000);
-  const sf=await get('/api/safety?mint='+p.addr);if(!sf)return null;
-  return{sym:String(p.sym).replace(/[^A-Za-z0-9_.$-]/g,'').slice(0,11),addr:p.addr,age:Math.round((now()/1000-p.created)/60),liq:p.liq,vol:p.vol,smart:Math.min(4,Math.floor(p.buyers/8)),sent:p.buys+p.sells?p.buys/(p.buys+p.sells):.5,devAge:sf.devAge==null?99:sf.devAge,mint:sf.mint,honey:sf.honey,devPct:sf.devPct,top10:sf.top10,dng:sf.dng||[],lp:sf.lp,insPct:sf.insPct||0,risks:sf.risks||[],buys:p.buys,sells:p.sells}}
+  const jobs=[];
+  if(now()-lastFresh>=3000){lastFresh=now();jobs.push(get('/api/fresh').then(add).catch(()=>{}))}
+  if(now()-lastPools>=20000){lastPools=now();jobs.push(get('/api/pools').then(add).catch(()=>{}))}
+  await Promise.all(jobs);
+  if(queue.length>40)queue.splice(0,queue.length-40)}
+ /* the newest few coins, their safety reports fetched side by side */
+ async function candidates(){await refill();if(now()<slowUntil)return[];
+  const batch=[];while(batch.length<BATCH&&queue.length){const p=queue.pop();if(ADDR.test(p.addr)&&p.addr!==SOL&&!S.seen.includes(p.addr))batch.push(p)}
+  return(await Promise.all(batch.map(async p=>{let r;try{r=await feeds('/api/safety?mint='+p.addr)}catch(e){r={status:502,body:{error:e.message}}}
+   /* asked too fast: keep the coin and ease off, instead of dropping it */
+   if(r.status>=400&&/\b429\b/.test(r.body.error||'')){slowUntil=now()+30000;queue.push(p);return null}
+   if(r.status>=400){seen(p.addr);return null}
+   const sf=r.body;
+   return{pool:p,sym:String(p.sym).replace(/[^A-Za-z0-9_.$-]/g,'').slice(0,11),addr:p.addr,age:Math.round((now()/1000-p.created)/60),liq:p.liq,vol:p.vol,smart:Math.min(4,Math.floor(p.buyers/8)),sent:p.buys+p.sells?p.buys/(p.buys+p.sells):.5,devAge:sf.devAge==null?99:sf.devAge,mint:sf.mint,honey:sf.honey,devPct:sf.devPct,top10:sf.top10,dng:sf.dng||[],lp:sf.lp,insPct:sf.insPct||0,risks:sf.risks||[],buys:p.buys,sells:p.sells}}))).filter(Boolean)}
+ function seen(a){S.seen.push(a);if(S.seen.length>5000)S.seen.splice(0,1000)}
  /* run the agents in order and remember every verdict for the dashboard; returns the index of the one that said no, or -1 */
  const gate=AGENTS.findIndex(a=>a.k==='K'),skipped=()=>c.real?[]:rules.off; /* with real money every check always runs */
  function verdict(t,i,ok,note){const x=V.st[i];x.n=note;x.s=ok?'pass':'veto';x.h.unshift({ok,n:note,s:t.sym,id:t.addr});if(x.h.length>10)x.h.pop();ok?x.p++:x.f++;t.chk.push([AGENTS[i].name,ok,note])}
@@ -222,18 +231,26 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
   if(!ok){V.filt++;V.chip='FILTERED '+t.sym;V.vd=`${t.sym} stopped by ${AGENTS[stop].name}: ${V.st[stop].n}`}
   else if(waiting){V.chip='CONFIRMING '+t.sym;V.vd=`${t.sym} passed every check, waiting for the chain to confirm the buy`}
   saveView()}
- let said='',short=false;
+ let said='',short=false,savedSeen=0;
  async function scan(){if(busy)return;busy=true;try{
    reload();await startDay();const why=blocked();if(why){if(why!==said)log('not buying: '+why);said=why;V.chip='NOT BUYING';V.vd='not buying: '+why;return}said='';
-   const t=await candidate();if(!t){V.chip='SCANNING';V.vd=`waiting for new pools · ${queue.length} queued`;return}
-   V.n++;V.tok[t.addr]={...t,id:t.addr,price:1};const stop=screen(t);Object.assign(V.tok[t.addr],{score:t.score,chk:t.chk});
-   if(stop>=0)return decided(t,stop);
-   let no,failed;try{no=await buy(t)}catch(e){failed=e;no=e.message}
-   const bought=!no&&(S.pos.some(p=>p.mint===t.addr)||(S.pending&&S.pending.mint===t.addr));
-   if(!no&&!bought)no='the buy did not go through';
-   verdict(t,gate,!no,no||(S.pending?'sent, waiting for confirmation':`bought, ${S.pos.length}/${rules.maxPos} positions open`));decided(t,no?gate:-1);
-   if(failed)throw failed;
-   const poor=no.startsWith('not enough');if(no&&!(poor&&short))log(`skipped ${t.sym}: ${no}`);short=poor;save()}finally{busy=false}}
+   const list=await candidates();
+   if(!list.length){if(!queue.length){V.chip='SCANNING';V.vd='waiting for new coins'}return}
+   let dirty=false;
+   for(let n=0;n<list.length;n++){const{pool,...t}=list[n];
+    const stop_=()=>list.slice(n+1).reverse().forEach(x=>queue.push(x.pool)); /* not looked at yet: back in line */
+    if(blocked()){queue.push(pool);stop_();break}
+    seen(t.addr);V.n++;V.tok[t.addr]={...t,id:t.addr,price:1};const stop=screen(t);Object.assign(V.tok[t.addr],{score:t.score,chk:t.chk});
+    if(stop>=0){decided(t,stop);continue}
+    /* one coin that passes ends the round, so open positions get their price check next */
+    stop_();
+    let no,failed;try{no=await buy(t)}catch(e){failed=e;no=e.message}
+    const bought=!no&&(S.pos.some(p=>p.mint===t.addr)||(S.pending&&S.pending.mint===t.addr));
+    if(!no&&!bought)no='the buy did not go through';
+    verdict(t,gate,!no,no||(S.pending?'sent, waiting for confirmation':`bought, ${S.pos.length}/${rules.maxPos} positions open`));decided(t,no?gate:-1);
+    if(failed)throw failed;
+    const poor=no.startsWith('not enough');if(no&&!(poor&&short))log(`skipped ${t.sym}: ${no}`);short=poor;dirty=true;break}
+   if(dirty||now()-savedSeen>5000){savedSeen=now();save()}}finally{busy=false}}
 
  /* start the practice account again; real money has nothing to reset and open positions are never thrown away */
  async function reset(start){if(c.real)throw new Error('Real trading cannot be reset.');
@@ -294,7 +311,7 @@ async function launch(c,api,{log,control}){
  const trader=createTrader({c,api,feeds:require('./feeds.js'),dir:__dirname,log,control});
  log(c.real?'*** REAL TRADING: this spends real money ***':'PRACTICE: real market quotes, no money is spent');
  log(describe(trader.rules())+(c.real?'':` · practice account ${sol(trader.state().start+trader.state().total)}`));
- trader.done=(async()=>{for(;;){for(const step of[trader.manage,trader.scan,trader.mark])try{await step()}catch(e){log('error: '+e.message)}await sleep(2000)}})();
+ trader.done=(async()=>{for(;;){for(const step of[trader.manage,trader.scan,trader.mark])try{await step()}catch(e){log('error: '+e.message)}await sleep(500)}})();
  return trader}
 
 module.exports={RANGE,launch,loadEnv,readRules,settings,services,createTrader,transferTx,closeTx,strategy};
