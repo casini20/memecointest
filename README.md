@@ -31,7 +31,7 @@ Some hosts do not let web visitors reach your port. A Cloudflare "quick tunnel" 
 - If the tunnel fails, the bot keeps running. Remove the line to switch it off.
 
 ## Balance in money
-Under **Balance** you can switch between SOL, euros and dollars, and convert amounts either way. It uses the Coinbase price, refreshed every minute, so money values are approximate. The bot itself always works in SOL.
+Under **Balance** you can switch the dashboard's amounts between SOL, euros and dollars, and convert amounts either way. The bot's log lines and the CSV export stay in SOL. It uses the Coinbase price, refreshed every minute, so money values are approximate. The bot itself always works in SOL.
 
 ## Controls
 - The bot runs whether or not the page is open.

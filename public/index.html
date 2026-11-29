@@ -291,7 +291,10 @@ const D={minLiq:15000,maxTop10:35,minVol:2,minScore:55,tp:40,sl:15,trail:10,maxP
 let cfg={...D,start:0,fee:0};
 const g=i=>document.getElementById(i);
 const fm=n=>n>=1000?(n/1000).toFixed(n>=1e4?0:1)+'K':Math.round(n);
-const $=(n,d=4)=>(n<0&&Math.abs(n)>=.5/10**d?'-':'')+Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d})+' SOL';
+/* amounts are in SOL; FX (set by the currency switch under Balance) shows them as money instead */
+let FX=null;
+const inSol=(n,d=4)=>(n<0&&Math.abs(n)>=.5/10**d?'-':'')+Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d})+' SOL';
+const $=(n,d)=>{if(!FX)return inSol(n,d);const v=n*FX.rate;return(v<=-.005?'-':'')+Math.abs(v).toLocaleString('en-US',{style:'currency',currency:FX.code})};
 const sg=n=>(n>=0?'+':'')+$(n);
 
 /* the screening agents, in the order the bot runs them (their rules are in strategy.js) */
@@ -308,7 +311,7 @@ const AGENTS=[
 let S,running=false,shown=0,twId=0;const jf=(u,ms=8000)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);return fetch(u,{signal:c.signal}).finally(()=>clearTimeout(t))};
 function equity(){return S.cash+S.pos.reduce((a,p)=>a+p.sh*p.t.price,0)}
 function fresh(){return{start:0,cash:0,real:0,today:0,hist:[],pk:0,dd:0,pos:[],closed:[],chips:[],st:AGENTS.map(()=>({p:0,f:0,s:'idle',n:'waiting',h:[]})),exits:0,wins:0,n:0,ent:0,filt:0,chip:'NOT CONNECTED',vd:'waiting for your server…',px:0,queued:0}}
-function tween(to){const id=++twId,from=shown,t0=performance.now();(function f(t){if(id!==twId)return;const k=Math.min(1,(t-t0)/500);shown=from+(to-from)*k;g('bal').textContent=MONEY.show(shown);if(k<1)requestAnimationFrame(f)})(t0)}
+function tween(to){const id=++twId,from=shown,t0=performance.now();(function f(t){if(id!==twId)return;const k=Math.min(1,(t-t0)/500);shown=from+(to-from)*k;g('bal').textContent=$(shown);if(k<1)requestAnimationFrame(f)})(t0)}
 function render(){
  const e=equity();tween(e);
  g('nt').textContent=S.ent;g('nw').textContent=S.wins;g('nl').textContent=S.exits-S.wins;g('chip').textContent=S.chip;
@@ -422,12 +425,14 @@ function flights(t){for(let i=FL.length-1;i>=0;i--){const f=FL[i],el=t-f.t0,m=f.
 /* n evenly spaced points on an arc that leaves the watcher's name (below) free */
 function arc(n,rx,ry){const P=[],L=[0];for(let i=0;i<=120;i++){const a=(128+i*284/120)*Math.PI/180;P.push([Math.cos(a)*rx,Math.sin(a)*ry]);if(i)L.push(L[i-1]+Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]))}
  return Array.from({length:n},(_,k)=>{const d=L[120]*(n>1?k/(n-1):.5);let i=0;while(i<120&&L[i]<d)i++;return P[i]})}
-function watched(t){if(!V.watched||!S.pos.length)return;const w=by.watch,n=S.pos.length,sm=W<640;
+const born=new Map();
+function watched(t){for(const id of born.keys())if(!S.pos.some(p=>p.t.id===id))born.delete(id);
+ if(!V.watched||!S.pos.length)return;const w=by.watch,n=S.pos.length,sm=W<640;
  const cr=clamp(R0*(n>7?.82:n>5?.95:1.08),17,27),right=Math.max(...AGENTS.map((_,i)=>by['a'+i].x));
  let rx=sm?W*.33:Math.min(R0*5,W-w.x-cr-6);if(!sm&&V.layout==='circle')rx=Math.min(rx,w.x-right-R0-cr-8);rx=Math.max(rx,cr*2.3);const ry=sm?R0*3.6:rx<90?R0*5.2:R0*3.9;
  const spots=arc(n,rx,ry);
  S.pos.forEach((p,i)=>{const still=RM,fx=still?0:Math.sin(t/900+i*1.9)*3,fy=still?0:Math.cos(t/760+i*2.6)*3;
-  if(p._b==null)p._b=t;const k=ease(clamp((t-p._b)/800,0,1)),tx=clamp(w.x+spots[i][0]+fx,cr+4,W-cr-4),ty=clamp(w.y+spots[i][1]+fy,cr+4,H-cr-4),c=by.core,x=c.x+(tx-c.x)*k,y=c.y+(ty-c.y)*k;
+  if(!born.has(p.t.id))born.set(p.t.id,t);const k=ease(clamp((t-born.get(p.t.id))/800,0,1)),tx=clamp(w.x+spots[i][0]+fx,cr+4,W-cr-4),ty=clamp(w.y+spots[i][1]+fy,cr+4,H-cr-4),c=by.core,x=c.x+(tx-c.x)*k,y=c.y+(ty-c.y)*k;
   const r=(p.t.price/p.entry-1)*100,up=r>=0,col=up?C.up:C.dn;
   cx.setLineDash([3,4]);cx.beginPath();cx.moveTo(w.x,w.y);cx.lineTo(x,y);cx.strokeStyle=hexa(col,.45);cx.lineWidth=1;cx.stroke();cx.setLineDash([]);
   if(!still){const u=(t/1100+i*.37)%1;cx.beginPath();cx.arc(w.x+(x-w.x)*u,w.y+(y-w.y)*u,2.2,0,6.283);cx.fillStyle=EXTRA.watch;cx.fill()}
@@ -663,23 +668,23 @@ const again=()=>{let id='';try{id=localStorage.getItem(WK)}catch(e){}if(id==='ph
 document.readyState==='complete'?again():addEventListener('load',again);
 return{connect}})();
 /* ---- balance in SOL or money, with a small calculator. Display only: the bot always works in SOL ---- */
-const MONEY=(()=>{
+(()=>{
 const MK='agentdesk:currency';let O={show:'sol',money:'eur'},rate=null,at=0,last='cvs';
 try{O={...O,...JSON.parse(localStorage.getItem(MK))}}catch(e){}
 const fmt=(n,c)=>n.toLocaleString('en-US',{style:'currency',currency:c.toUpperCase()});
-const show=v=>O.show!=='sol'&&rate?fmt(v*rate[O.show],O.show):$(v);
 /* accepts a comma or a point as the decimal mark */
 const read=s=>{s=s.trim().replace(/\s/g,'');if(s.includes(',')&&!s.includes('.'))s=s.replace(',','.');else s=s.replace(/,/g,'');return s&&isFinite(Number(s))?Number(s):null};
 function convert(){const from=g(last),to=g(last==='cvs'?'cvm':'cvs'),v=read(from.value);
  to.value=v==null||!rate?'':last==='cvs'?(v*rate[O.money]).toFixed(2):String(+(v/rate[O.money]).toFixed(6))}
-function paint(){[...g('cur').children].forEach(b=>{const on=b.dataset.c===O.show;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
- g('cvc').textContent=O.money.toUpperCase();g('bal').textContent=show(shown);
- g('cvr').textContent=rate?'1 SOL ≈ '+fmt(rate[O.money],O.money)+(Date.now()-at>300000?' · old price':' · Coinbase')+(O.show!=='sol'?' · balance '+$(shown):''):'SOL price unavailable';convert()}
+function paint(){FX=O.show!=='sol'&&rate?{code:O.show.toUpperCase(),rate:rate[O.show]}:null;
+ [...g('cur').children].forEach(b=>{const on=b.dataset.c===O.show;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
+ g('cvc').textContent=O.money.toUpperCase();if(S){render();if(DR)renderDr()}g('bal').textContent=$(shown);
+ g('cvr').textContent=rate?'1 SOL ≈ '+fmt(rate[O.money],O.money)+(Date.now()-at>300000?' · old price':' · Coinbase')+(O.show!=='sol'?' · balance '+inSol(shown):''):'SOL price unavailable';convert()}
 async function load(){try{const r=await jf('/api/rate'),j=await r.json();if(r.ok&&j.eur>0&&j.usd>0){rate=j;at=Date.now()}}catch(e){}paint()}
 g('cur').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;O.show=b.dataset.c;if(O.show!=='sol')O.money=O.show;try{localStorage.setItem(MK,JSON.stringify(O))}catch(_){}paint()});
 ['cvs','cvm'].forEach(i=>g(i).addEventListener('input',()=>{last=i;convert()}));
 load();setInterval(load,60000);
-return{show}})();
+})();
 /* ---- the connection to your server ---- */
 const SERVER=(()=>{
 const SK='agentdesk:runner';let key='',loading=false,dirty=0,sendT=0,lastChip=null,lastTrade=null,mode='',asked=false,ver=0,on=false;
