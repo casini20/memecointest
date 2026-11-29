@@ -2,3 +2,8 @@
 runner-state.json
 runner-state.json.tmp
 node_modules/
+trader-state-*.json
+trader-state-*.json.tmp
+trader-*.lock
+STOP
+SELLALL

@@ -12,6 +12,9 @@ If the `/api` functions are unreachable (for example when you open `public/index
 ## Wallet
 **Connect wallet** (Phantom, Solflare or Backpack) shows your address and SOL balance. It is view only: the page never asks to sign or send anything. Wallets only work over `https://` or on `localhost`, so not on a plain `http://IP:PORT` runner address.
 
+## Real trading
+`trader.js` is a separate, optional program that can trade your own wallet. It starts in practice mode. Read [REAL_TRADING.md](REAL_TRADING.md).
+
 ## Notes
 - Never put a wallet private key in this repo, in the page, or in Vercel env vars for a public site.
 - If you add an LLM key later (e.g. Groq), keep it in a Vercel environment variable and call it from a new function in `api/`.
