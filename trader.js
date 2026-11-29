@@ -251,7 +251,7 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
   for(let i=queue.length-1;i>=0;i--)if(now()/1000-queue[i].created>=1860)queue.splice(i,1); /* too old by now */
   /* oldest first, so the newest eligible coin is taken from the end. When full, the youngest are left out:
      dropping the older ones would remove every coin just before it is old enough */
-  queue.sort((a,b)=>a.created-b.created);if(queue.length>400)queue.length=400}
+  queue.sort((a,b)=>a.created-b.created);if(queue.length>600)queue.length=600}
  /* say now and then what happens to queued coins, so a quiet bot explains itself */
  const tally={checked:0,why:{}};let told=0;
  const skip=r=>{tally.why[r]=(tally.why[r]||0)+1};
@@ -269,8 +269,9 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
   /* the figures may be minutes old by now, so judge each coin on fresh ones */
   const j=await get('/api/live?a='+batch.map(p=>p.addr).join(',')).catch(()=>null);
   const ready=batch.filter(p=>{const x=j&&j[p.addr];if(x&&x.liq!=null)return true;
-   /* no figures: try twice more, then drop it so it cannot hold up the others */
-   if(j)p.tries=(p.tries||0)+1;if(p.tries>=3){seen(p.addr);skip('DexScreener shows no liquidity')}else{if(!j)skip('DexScreener not reachable');p.retry=now()+15000;queue.unshift(p)}return false});
+   /* no figures yet: a coin can get a normal pool later, so look again until it is too old, less often after 3 tries */
+   if(j){p.tries=(p.tries||0)+1;if(p.tries===1)skip('no liquidity on DexScreener yet')}else skip('DexScreener not reachable');
+   p.retry=now()+(p.tries>=3?90000:15000);queue.unshift(p);return false});
   return(await Promise.all(ready.map(async p=>{const x=j[p.addr],ds=String(p.id).startsWith('ds_'),buyers=ds?x.buys:p.buyers,fell=ds&&p.liq>0?(1-x.liq/p.liq)*100:0;let r;try{r=await feeds('/api/safety?mint='+p.addr)}catch(e){r={status:502,body:{error:e.message}}}
    /* asked too fast: keep the coin and ease off, instead of dropping it */
    if(r.status>=400&&/\b429\b/.test(r.body.error||'')){slowUntil=now()+30000;queue.push(p);skip('RugCheck asked to slow down');return null}
