@@ -74,7 +74,7 @@ function services(c,fetchFn){
   blockhash:async()=>(await rpc('getLatestBlockhash',[{commitment:'finalized'}])).value.blockhash}}
 
 /* ---------- trader ---------- */
-function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=150000,retryMs=1500,studyMs=180000,control=()=>false}){
+function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=150000,retryMs=1500,studyMs=180000,noRouteMs=300000,control=()=>false}){
  const {D,AGENTS,cfg}=strategy(),FILE=path.join(dir,`trader-state-${c.mode}.json`),flag=n=>fs.existsSync(path.join(dir,n))||control(n);
  const empty=start=>({wallet:c.wallet,start,pos:[],pending:null,closed:[],seen:[],day:'',dayEq:0,dayPnl:0,dayBuys:0,total:0,trades:0,wins:0,buys:0});
  let S=empty(c.real?0:c.practiceStart);
@@ -226,8 +226,16 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
    if(S.pending){await settle(null);return}
    await watchPools();
    const fresh=new Set();
-   for(const p of S.pos){try{const q=quoteFor(p.mint,SOL,p.qty,c.slip),o=await api.order(q);checkOrder(o,q);p.value=Number(o.outAmount);p.peak=Math.max(p.peak,p.value);p.quotedAt=now();fresh.add(p.mint);(p.hist=p.hist||[1]).push(+(p.value/p.spent).toFixed(5));if(p.hist.length>240)p.hist.shift()}catch(e){log(`no price for ${p.sym}: ${e.message}`)}}
-   for(const p of[...S.pos]){try{
+   /* a coin Jupiter cannot quote is asked about less often, and reported only now and then */
+   const waiting=p=>p.retryAt>now()&&!flag('SELLALL');
+   for(const p of[...S.pos]){if(waiting(p))continue;
+    try{const q=quoteFor(p.mint,SOL,p.qty,c.slip),o=await api.order(q);checkOrder(o,q);p.value=Number(o.outAmount);p.peak=Math.max(p.peak,p.value);p.quotedAt=now();delete p.noRoute;delete p.retryAt;delete p.told;fresh.add(p.mint);(p.hist=p.hist||[1]).push(+(p.value/p.spent).toFixed(5));if(p.hist.length>240)p.hist.shift()}
+    catch(e){const none=/answered 400\b.*failed to get quotes/i.test(e.message);
+     if(!none)delete p.noRoute;else{p.noRoute=p.noRoute||now();p.retryAt=now()+15000;p.value=0}
+     /* practice only: nobody will buy it any more, so count it as lost. Real coins are never given up. */
+     if(none&&!c.real&&now()-p.noRoute>=noRouteMs){finish(p,0,'could not be sold');continue}
+     if(!(now()-p.told<300000)){p.told=now();log(`no price for ${p.sym}: ${e.message}`+(none?(c.real?' · it may be unsellable, still trying (shown at most every 5 minutes)':` · if this lasts ${Math.round(noRouteMs/60000)} minutes it is counted as a total loss`):''))}}}
+   for(const p of[...S.pos]){if(waiting(p))continue;try{
      const quoted=fresh.has(p.mint),why=reason(p);if(why&&(quoted||why==='SELLALL'||why==='liquidity drop'||now()-p.t0>=rules.hold*60000))await sell(p,why);
      if(S.pending)break}catch(e){log(`problem with ${p.sym}: ${e.message}`)}}
    save()}finally{busy=false}}

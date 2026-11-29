@@ -38,6 +38,8 @@ Before buying, the bot waits until a coin is 5 minutes old, checks it again on f
 
 **No filter stops every rug pull.** When liquidity is pulled in one transaction, selling afterwards is too late. Stricter rules also mean fewer buys.
 
+If Jupiter cannot quote a held coin, the bot shows it as worth nothing and keeps trying. In practice mode, after 5 minutes without any quote it is closed as a total loss (**could not be sold**). With real money it stays open until it can be sold.
+
 ## Learning from rug pulls
 A few minutes after every losing trade the bot looks at the coin again. It counts as a rug when RugCheck marks it rugged, the pool lost 60% or more, the price fell 70% or more, or the trade itself lost at least 30% (or twice your stop loss, if that is more). It then records what happened, blocks the creator wallet, and makes **at most one** rule stricter: preferably one that would have refused that coin while refusing few earlier winners. Sometimes there is no sensible change, and the lesson says so.
 
