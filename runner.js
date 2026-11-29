@@ -5,6 +5,7 @@
      RUNNER_KEY       a long secret; the dashboard asks for it once
      JUPITER_API_KEY  the bot needs it to get prices (practice) and to trade (real). Other settings: REAL_TRADING.md
      PORT             default 8787 (SERVER_PORT, set by game-style panels such as Pterodactyl, also works)
+     TUNNEL           optional: cloudflare gives the dashboard an https address (see tunnel.js)
      STATE_FILE       default runner-state.json next to this file (pause/stop and rules) */
 'use strict';
 const http=require('http'),fs=require('fs'),crypto=require('crypto'),path_=require('path'),zlib=require('zlib');
@@ -76,4 +77,5 @@ if(fs.existsSync(rulesFile)&&!fs.existsSync(FILE)){try{const{off:o,...rules}=T.r
 if(!locked())shareRules();
 persist();
 for(const sig of['SIGINT','SIGTERM'])process.on(sig,()=>{persist();if(trader)trader.saveView(true);process.exit(0)});
-server.listen(PORT,'0.0.0.0',()=>{console.log('server listening on port',PORT);startTrader()});
+server.listen(PORT,'0.0.0.0',()=>{console.log('server listening on port',PORT);startTrader();
+ if(process.env.TUNNEL==='cloudflare')require('./tunnel.js').start(PORT)});

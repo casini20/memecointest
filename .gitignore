@@ -2,6 +2,9 @@
 runner-state.json
 runner-state.json.tmp
 node_modules/
+cloudflared
+cloudflared.tmp
+.tunnel-home/
 trader-state-*.json
 trader-state-*.json.tmp
 trader-view-*.json
