@@ -310,7 +310,7 @@ const AGENTS=[
 ];
 let S,running=false,shown=0,twId=0;const jf=(u,ms=8000)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);return fetch(u,{signal:c.signal}).finally(()=>clearTimeout(t))};
 function equity(){return S.cash+S.pos.reduce((a,p)=>a+p.sh*p.t.price,0)}
-function fresh(){return{start:0,cash:0,real:0,today:0,hist:[],pk:0,dd:0,pos:[],closed:[],chips:[],st:AGENTS.map(()=>({p:0,f:0,s:'idle',n:'waiting',h:[]})),exits:0,wins:0,n:0,ent:0,filt:0,chip:'NOT CONNECTED',vd:'waiting for your server…',px:0,queued:0}}
+function fresh(){return{recent:[],start:0,cash:0,real:0,today:0,hist:[],pk:0,dd:0,pos:[],closed:[],chips:[],st:AGENTS.map(()=>({p:0,f:0,s:'idle',n:'waiting',h:[]})),exits:0,wins:0,n:0,ent:0,filt:0,chip:'NOT CONNECTED',vd:'waiting for your server…',px:0,queued:0}}
 function tween(to){const id=++twId,from=shown,t0=performance.now();(function f(t){if(id!==twId)return;const k=Math.min(1,(t-t0)/500);shown=from+(to-from)*k;g('bal').textContent=$(shown);if(k<1)requestAnimationFrame(f)})(t0)}
 function render(){
  const e=equity();tween(e);
@@ -339,7 +339,7 @@ const saveV=()=>{try{localStorage.setItem(VK,JSON.stringify(V))}catch(e){}};
 const NV=(()=>{
 const cv=g('nv'),cx=cv.getContext('2d'),tip=g('nvt'),RM=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion:reduce)').matches;
 let W=0,H=0,R0=22,T=0,hov=null,drag=null,down=null,C={};
-const N=[],E=[],FL=[],RP=[],TX=[],HIT=[],by={},LK='agentdesk:layout:v4';
+let nextStart=0;const N=[],E=[],FL=[],RP=[],TX=[],HIT=[],by={},LK='agentdesk:layout:v4';
 const ease=u=>u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const rgba=a=>`rgba(${C.ink},${clamp(a,0,1)})`;
 const hexa=(h,a)=>{const n=parseInt(h.slice(1),16);return`rgba(${n>>16},${n>>8&255},${n&255},${clamp(a,0,1)})`};
@@ -416,7 +416,7 @@ function nodes(t){const hn=hov&&hov.t==='node'?hov.n:null;N.forEach(n=>{const co
  cx.globalAlpha=1;HIT.push({x,y,r:R*1.7,t:'node',n})})}
 function bubble(t){if(!say||!V.bubbles)return;const age=t-say.t;if(age>2200){say=null;return}const n=say.n;cx.font=font(400,11,true);const w=cx.measureText(say.s).width+22;
  const bx=clamp(n.x,w/2+6,W-w/2-6);let y=n.y-R0*2.2-14;if(y<18)y=n.y+R0*1.5+54;cx.globalAlpha=clamp((2200-age)/400,0,1);cx.fillStyle=C.body;cx.strokeStyle=C.dn;cx.lineWidth=1.2;rr(cx,bx-w/2,y-13,w,26,13);cx.fill();cx.stroke();cx.fillStyle=C.fg;cx.textAlign='center';cx.fillText(say.s,bx,y+4);cx.globalAlpha=1}
-function flights(t){for(let i=FL.length-1;i>=0;i--){const f=FL[i],el=t-f.t0,m=f.P.length-1,k=Math.min(m,Math.floor(el/f.sd));while(f.k<k){f.k++;arrive(f,f.P[f.k])}
+function flights(t){for(let i=FL.length-1;i>=0;i--){const f=FL[i];if(t<f.t0)continue;const el=t-f.t0,m=f.P.length-1,k=Math.min(m,Math.floor(el/f.sd));while(f.k<k){f.k++;arrive(f,f.P[f.k])}
  if(f.k>=m){FL.splice(i,1);continue}
  const e=f.E[f.k],u=ease(clamp((el-f.k*f.sd)/f.sd,0,1)),[x,y]=bz(e,u);e.g=1;f.tr.push([x,y]);if(f.tr.length>12)f.tr.shift();
  if(V.fx)f.tr.forEach((p,j)=>{cx.fillStyle=hexa('#f5bd4f',j/f.tr.length*.5);cx.beginPath();cx.arc(p[0],p[1],1+j*.2,0,6.283);cx.fill()});
@@ -468,9 +468,10 @@ return{
   cv.addEventListener('pointercancel',()=>{drag=null;down=null});cv.addEventListener('pointerleave',()=>{hov=null;tip.style.opacity=0});
   requestAnimationFrame(frame)},
  apply,
- fire(stop,sym){const ok=stop<0,P=[by.in];for(let i=0;i<AGENTS.length&&(ok||i<=stop);i++)P.push(by['a'+i]);if(ok)P.push(by.core);
+ fire(stop,sym,why){const now=performance.now(),start=Math.max(now,nextStart);if(start-now>3000)return;nextStart=start+(RM?0:260); /* one after another, several on the ring at once */
+  const ok=stop<0,P=[by.in];for(let i=0;i<AGENTS.length&&(ok||i<=stop);i++)P.push(by['a'+i]);if(ok)P.push(by.core);
   const E2=[];for(let i=0;i<P.length-1;i++)E2.push(E.find(e=>!e.x&&e.a===P[i]&&e.b===P[i+1]));
-  FL.length=0;FL.push({P,E:E2,k:0,t0:performance.now(),sd:RM?20:V.hop,sym,stop,why:stop>=0?S.st[stop].n:'',tr:[]})},
+  if(FL.length>=14)FL.shift();FL.push({P,E:E2,k:0,t0:start,sd:RM?20:V.hop,sym,stop,why:why||'',tr:[]})},
  close(c){const n=by.exit;ripple(n.x,n.y,R0*2,c.pnl>0?2:1);text(n.x,n.y-R0-12,sg(c.pnl))},
  resetLayout(){try{const all=loadL();delete all[key()];localStorage.setItem(LK,JSON.stringify(all))}catch(e){}layout()},node:id=>by[id],
  avatar(c,glyph){const x=c.getContext('2d'),w=c.width,n=N.find(n=>n.glyph===glyph);x.clearRect(0,0,w,w);robot(x,w/2,w*.54,w*.25,n?colOf(n):EXTRA.core,glyph,0,0,0)}
@@ -687,7 +688,7 @@ load();setInterval(load,60000);
 })();
 /* ---- the connection to your server ---- */
 const SERVER=(()=>{
-const SK='agentdesk:runner';let key='',loading=false,dirty=0,sendT=0,lastChip=null,lastTrade=null,mode='',asked=false,ver=0,on=false;
+const SK='agentdesk:runner';let key='',loading=false,dirty=0,sendT=0,lastCoin=null,lastTrade=null,mode='',asked=false,ver=0,on=false;
 try{key=(JSON.parse(localStorage.getItem(SK))||{}).key||''}catch(e){}
 async function call(path,body){const r=await fetch(path,{method:body?'POST':'GET',signal:AbortSignal.timeout(body?60000:15000),headers:{Authorization:'Bearer '+key,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
  const j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(j.error||'Server error '+r.status);e.status=r.status;throw e}return j}
@@ -699,7 +700,7 @@ function ask(){asked=true;dlg('Connect to your server','<p class="mu">Enter the 
 function card(b){const el=g('trader');el.hidden=false;const old=el.querySelector('pre'),top=old?old.scrollTop:0;
  el.innerHTML=`<h2>Bot · ${b.mode==='real'?'<span class="dn">REAL MONEY</span>':'practice, no money'}</h2>`+(b.error?`<p class="dn">Not running: ${esc(b.error)}</p>`:`<p class="mu">${b.pending?'Confirming '+esc(b.pending):b.waiting?'Not buying: '+esc(b.waiting):'Looking for coins'}</p>`)+(b.locked?'<p class="dn">Real money: rule changes and Resume from this page are locked. Pause and Stop work. See REAL_TRADING.md.</p>':'')+(b.log.length?`<pre>${b.log.slice().reverse().map(esc).join('\n')}</pre>`:'');
  const now=el.querySelector('pre');if(now)now.scrollTop=top}
-function apply(j){const first=lastChip===null,b=j.bot,real=b.mode==='real';
+function apply(j){const first=lastCoin===null,b=j.bot,real=b.mode==='real';
  for(const k in j.tok||{})TOK[k]=Object.assign(TOK[k]||{},j.tok[k]);
  S=Object.assign(fresh(),j.s||{chip:'NOT RUNNING',vd:b.error||'the bot is starting…'});S.pos.forEach(p=>{p.t=TOK[p.t.id]=TOK[p.t.id]||p.t});
  let redraw=false;if(REAL!==real){REAL=real;redraw=true}
@@ -709,7 +710,9 @@ function apply(j){const first=lastChip===null,b=j.bot,real=b.mode==='real';
  const bd=document.querySelector('.bd');bd.textContent=real?'REAL MONEY':'practice · no money';bd.classList.toggle('real',real);
  const quiet=j.s&&j.s.lastOk&&j.now-j.s.lastOk>60000;
  status(b.error?'bot not running':mode!=='running'?mode:quiet?'running · no market data':'running on server',running&&!b.error);
- const c=S.chips[0],id=c?c.id:'';if(!first&&c&&id!==lastChip)NV.fire(S.st.findIndex(x=>x.s==='veto'),c.sym);lastChip=id;
+ /* send every coin checked since the last refresh through the robots (not a backlog from a hidden tab) */
+ const newest=S.recent.length?S.recent[S.recent.length-1].n:0;
+ if(!first&&!document.hidden)S.recent.filter(c=>c.n>lastCoin).slice(-10).forEach(c=>NV.fire(c.stop,c.sym,c.why));lastCoin=newest;
  const x=S.closed[0],tid=x?x.id+x.at:'';if(lastTrade!==null&&x&&tid!==lastTrade)NV.close(x);lastTrade=tid;
  if(first)shown=equity();card(b);render();if(DR)renderDr()}
 async function load(){if(loading||!on)return;if(!key){status('enter your key');if(!asked&&!g('dlg').open)ask();return}loading=true;const at=ver;
@@ -720,9 +723,9 @@ function rules(){dirty++;ver++;clearTimeout(sendT);sendT=setTimeout(async()=>{co
 const setMode=async m=>{if(!key)return ask();if(await post('/mode',{mode:m}))load()};
 enable(false);
 return{rules,mode:setMode,toggle:()=>setMode(mode==='running'?'paused':'running'),
- reset:()=>dlg('Reset the practice account?','<p class="mu">All practice trades, open positions and results on the server will be erased.</p><label>Starting balance (SOL)<input id="rb" type="number" min="0.01" max="1000" step="0.1" value="'+(cfg.start||1)+'"></label>','Reset',async()=>{if(await post('/reset',{start:+g('rb').value||cfg.start||1})){lastChip=lastTrade=null;load()}}),
+ reset:()=>dlg('Reset the practice account?','<p class="mu">All practice trades, open positions and results on the server will be erased.</p><label>Starting balance (SOL)<input id="rb" type="number" min="0.01" max="1000" step="0.1" value="'+(cfg.start||1)+'"></label>','Reset',async()=>{if(await post('/reset',{start:+g('rb').value||cfg.start||1})){lastCoin=lastTrade=null;load()}}),
  start(){on=true;document.querySelector('.note').textContent='The bot runs on your server and keeps going while this page is closed, until you pause or stop it. Pause means no new buys; open positions still follow the exit rules. Balances are in SOL, based on Jupiter quotes. In real money mode, SOL you add to or take out of the bot wallet also moves the balance line. A connected wallet is view only.';
-  load();setInterval(load,2000)},
+  load();setInterval(load,1000)},
  /* opened somewhere without your server, for example the Vercel link or the file itself */
  away(){status('not connected');const el=g('trader');el.hidden=false;el.innerHTML='<h2>No bot on this address</h2><p class="mu">The bot runs on your own server. Open the dashboard from your server address (http://IP:PORT) to see and control it. Setup is in README.md.</p>';S.vd='open this dashboard from your server address';render();
   document.querySelector('.note').textContent='This address only shows the dashboard. A connected wallet is view only.'}}})();

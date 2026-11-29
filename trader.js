@@ -86,7 +86,7 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
  const save=()=>write(FILE,JSON.stringify(S,null,1));
  /* what only the dashboard needs: agent scores, decisions, coin details and the balance line. Losing it loses no money data. */
  const VIEW=path.join(dir,`trader-view-${c.mode}.json`);
- const blank=()=>({st:AGENTS.map(()=>({p:0,f:0,s:'idle',n:'waiting',h:[]})),chips:[],tok:{},hist:[],pk:0,dd:0,cash:0,n:0,filt:0,chip:'READY',vd:'waiting for the first coin…',lastOk:0});
+ const blank=()=>({st:AGENTS.map(()=>({p:0,f:0,s:'idle',n:'waiting',h:[]})),chips:[],tok:{},hist:[],recent:[],pk:0,dd:0,cash:0,n:0,filt:0,chip:'READY',vd:'waiting for the first coin…',lastOk:0});
  let V=blank(),savedView=0,marked=0;
  try{if(fs.existsSync(VIEW)){const v=JSON.parse(fs.readFileSync(VIEW,'utf8'));V={...V,...v};if(!Array.isArray(V.st)||V.st.length!==AGENTS.length)V.st=blank().st}}catch(e){log('dashboard history was damaged and starts again (trades and positions are not affected)')}
  /* only keep details of coins the dashboard still shows */
@@ -230,6 +230,8 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
   V.chips.unshift({id:t.addr,sym:t.sym,ok:ok&&held,txt:ok?(held?'entered':'confirming'):'stopped · '+AGENTS[stop].name.toLowerCase()});V.chips.length=Math.min(V.chips.length,4);
   if(!ok){V.filt++;V.chip='FILTERED '+t.sym;V.vd=`${t.sym} stopped by ${AGENTS[stop].name}: ${V.st[stop].n}`}
   else if(waiting){V.chip='CONFIRMING '+t.sym;V.vd=`${t.sym} passed every check, waiting for the chain to confirm the buy`}
+  /* every coin, numbered, so the dashboard can animate each one */
+  V.recent.push({n:V.n,sym:t.sym,stop,why:ok?'':V.st[stop].n});if(V.recent.length>30)V.recent.shift();
   saveView()}
  let said='',short=false,savedSeen=0;
  async function scan(){if(busy)return;busy=true;try{
@@ -264,7 +266,7 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
   const closed=S.closed.slice(0,200).map(x=>({at:x.at,id:x.mint,sym:x.sym,pnl:L(x.pnl),pct:x.cost?(x.got/x.cost-1)*100:0,why:shownWhy(x.why),dur:x.dur||0}));
   const today=S.day===new Date(now()).toISOString().slice(0,10)?S.dayPnl:0;
   return{tok,s:{start:L(S.start),cash:L(c.real?V.cash:S.start+S.total-invested()),real:L(S.total),today:L(today),pos,closed,hist:V.hist.map(([x,e])=>[x,L(e)]),pk:L(V.pk),dd:V.dd,st:V.st,chips:V.chips,chip:V.chip,vd:V.vd,
-   n:V.n,filt:V.filt,ent:S.buys,exits:S.trades,wins:S.wins,px:S.pos.length?Math.min(...S.pos.map(p=>p.quotedAt)):0,queued:queue.length,lastOk:V.lastOk}}}
+   n:V.n,recent:V.recent,filt:V.filt,ent:S.buys,exits:S.trades,wins:S.wins,px:S.pos.length?Math.min(...S.pos.map(p=>p.quotedAt)):0,queued:queue.length,lastOk:V.lastOk}}}
  return{scan,manage,mark,buy,sell,reset,dashboard,blocked,saveView,state:()=>S,save,rules:()=>rules}}
 
 const shownWhy=w=>w==='SELLALL'?'sold with Stop':w;
