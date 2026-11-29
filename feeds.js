@@ -41,7 +41,7 @@ async function prices(list){const best={};if(list.length)for(const p of await de
   const a=p.baseToken.address,liq=liqOf(p),px=f(p.priceUsd);if(px>0&&(!best[a]||liq>best[a][1]))best[a]=[px,liq]}
  return Object.fromEntries(Object.entries(best).map(([a,v])=>[a,v[0]]))}
 
-/* for the bot only: what the pools look like right now. liq is null when DexScreener does not report it. */
+/* for the bot only: what the pools of held and studied coins look like right now. liq is null when DexScreener does not report it. */
 async function live(list){const best={};if(list.length)for(const p of await dexPairs(list,2000)){if(p.chainId!=='solana')continue;
   const a=(p.baseToken||{}).address;if(!list.includes(a))continue;if(!best[a]||liqOf(p)>liqOf(best[a]))best[a]=p}
  return Object.fromEntries(Object.entries(best).map(([a,p])=>{const tx=(p.txns||{}).m5||{},l=(p.liquidity||{}).usd;

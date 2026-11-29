@@ -18,13 +18,11 @@ if(KEY.length<16){console.error('Set RUNNER_KEY to a secret of at least 16 chara
 const{D,AGENTS}=strategy();
 /* the dashboard's settings: whether the bot runs, the trading rules and switched-off agents */
 let mode='running',cfg={...D},off=[],trader=null,traderError='';const traderLog=[];
-function persist(){try{fs.writeFileSync(FILE+'.tmp',JSON.stringify({v:3,mode,cfg,off}));fs.renameSync(FILE+'.tmp',FILE)}catch(e){console.error('could not save settings:',e.message)}}
+function persist(){try{fs.writeFileSync(FILE+'.tmp',JSON.stringify({v:2,mode,cfg,off}));fs.renameSync(FILE+'.tmp',FILE)}catch(e){console.error('could not save settings:',e.message)}}
 function restore(){if(!fs.existsSync(FILE))return;
  try{const d=JSON.parse(fs.readFileSync(FILE,'utf8'));for(const k in T.RANGE){const v=(d.cfg||{})[k];if(num(v)&&v>=T.RANGE[k][0]&&v<=T.RANGE[k][1])cfg[k]=v}off=(d.off||[]).filter(switchable);
   /* once, after the update with stricter rug protection: older saved rules are raised to at least the new defaults */
-  if(!(d.v>=2)){for(const k of['minLiq','minLp'])cfg[k]=Math.max(cfg[k],D[k]);for(const k of['maxTop10','maxDev','maxInsPct','sizePct'])cfg[k]=Math.min(cfg[k],D[k]);console.log('saved rules tightened to the new safety defaults')}
-  /* once: the minimum coin age is off again */
-  if(!(d.v>=3))cfg.minAge=0;
+  if(d.v!==2&&d.v!==3){for(const k of['minLiq','minLp'])cfg[k]=Math.max(cfg[k],D[k]);for(const k of['maxTop10','maxDev','maxInsPct','sizePct'])cfg[k]=Math.min(cfg[k],D[k]);console.log('saved rules tightened to the new safety defaults')}
   /* state written by the older away-run version */
   mode=['running','paused','stopped'].includes(d.mode)?d.mode:d.run&&d.run.active===false?'paused':'running';console.log('restored settings ·',mode)}
  catch(e){console.error('State file is damaged, not starting over it:',e.message);process.exit(1)}}
