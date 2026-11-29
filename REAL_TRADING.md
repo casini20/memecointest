@@ -1,17 +1,17 @@
-# Automatic trading (`trader.js`)
+# Trading with real money
 
 **Warning:** this can lose all the money in the bot wallet. New meme coins can collapse in seconds, safety checks miss scams, and a bug can cost money. It has been tested only against stand-in services, never with a live Jupiter or Privy account. For your own wallet only.
 
-`runner.js` starts it automatically when `JUPITER_API_KEY` is set (startup file: `runner.js`). The dashboard shows its status and controls it. The dashboard's own balance and charts remain the paper bot.
+The bot is `trader.js`. `runner.js` starts it (startup file: `runner.js`) and the dashboard shows its balance, charts and trades, and controls it. Set up the server first: [README.md](README.md).
 
 ## 1. Practice first (no money)
 1. Get an API key at https://developers.jup.ag/portal
 2. In the `.env` file on your server: `JUPITER_API_KEY=...`
-3. Restart the server. The dashboard shows **Trader · practice**.
+3. Restart the server. The dashboard shows **PRACTICE · NO MONEY**.
 
 Practice uses live quotes, including price impact, plus an assumed network fee per side. It does **not** include failed transactions, or price movement between quote and trade, so real results will probably be worse.
 
-Collect at least 100 closed trades (shown on the dashboard). If practice loses money, do not go real. Practice starts with a pretend balance of 1 SOL (`PRACTICE_SOL`).
+Collect at least 100 closed trades (shown on the dashboard). If practice loses money, do not go real. Practice starts with a pretend balance of 1 SOL (`PRACTICE_SOL`); **Reset** on the dashboard starts again with any amount.
 
 ## 2. Make the bot wallet
 1. Create an app at https://dashboard.privy.io and check their terms and age requirements.
@@ -27,10 +27,14 @@ Anyone with your app secret can empty the wallet. Never put `.env` in GitHub, a 
 TRADER_MODE=real
 REAL_TRADING_CONFIRM=I CAN LOSE THIS MONEY
 ```
-Restart the server. Keep its files on a disk that survives restarts.
+Restart the server. The dashboard shows **REAL MONEY**. Real trades are kept apart from practice trades. Keep the server's files on a disk that survives restarts.
+
+Real trading starts as soon as the server does, unless the dashboard was left on Pause or Stop.
 
 ### Web control with real money
-The dashboard uses plain `http://`, which can be intercepted. So in real mode the web page can **only Pause and Stop**: rule changes are not passed to the trader and Resume is refused. After a Stop or Pause, set `ALLOW_WEB_CONTROL_REAL=yes` to resume, or delete `runner-state.json` (this also resets the paper account) and restart.
+The dashboard uses plain `http://`, which can be intercepted. So in real mode the web page can **only Pause and Stop**: rule changes, Resume and Reset are refused. After a Stop or Pause, set `ALLOW_WEB_CONTROL_REAL=yes` and restart to resume from the page, or delete `runner-state.json` and restart: the bot then runs again right away. Rules set during practice stay in use (they are in `trader-settings.json`).
+
+To go back to practice, press **Stop**, wait until no positions are open, then remove `TRADER_MODE=real` and restart. Positions left open in real mode are not watched in practice mode.
 
 `ALLOW_WEB_CONTROL_REAL=yes` unlocks rules and Resume from the web. Anyone who gets your key could then change how your money is traded (they cannot withdraw it). Only use it if you accept that, ideally behind https.
 
@@ -41,14 +45,14 @@ The dashboard uses plain `http://`, which can be intercepted. So in real mode th
 - Switching the server off **also stops stop losses**.
 
 ## Trading rules
-Change them on the dashboard under **Trading rules**; they reach the trader automatically (in real mode see "Web control with real money").
+Change them on the dashboard under **Trading rules**; they reach the bot automatically (in real mode see "Web control with real money").
 
 Defaults: 10% of equity per trade, 4 open positions, **no daily buy limit and no daily loss limit**, take profit 40%, stop loss 15%, trailing stop 10%, max hold 30 minutes. Equity means wallet SOL plus what open positions would sell for. The daily loss limit stops new buys; open positions still follow the exit rules.
 
 ## Other settings (`.env`)
 | Name | Default | Meaning |
 |---|---|---|
-| `PRACTICE_SOL` | 1 | Pretend balance in practice mode |
+| `PRACTICE_SOL` | 1 | Pretend balance when the practice account is first made |
 | `RESERVE_SOL` | 0.02 | Kept back for fees |
 | `SLIPPAGE_BPS` | 500 | 500 = 5% |
 | `SELL_MAX_SLIPPAGE_BPS` | 2500 | Sells widen up to this after failed attempts |

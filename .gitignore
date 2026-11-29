@@ -4,7 +4,10 @@ runner-state.json.tmp
 node_modules/
 trader-state-*.json
 trader-state-*.json.tmp
+trader-view-*.json
+trader-view-*.json.tmp
 trader-*.lock
 STOP
 SELLALL
 trader-settings.json
+trader-settings.json.tmp

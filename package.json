@@ -2,7 +2,7 @@
   "name": "agent-sandbox",
   "version": "1.0.0",
   "private": true,
-  "description": "Paper trading dashboard and always-on runner",
+  "description": "Meme coin bot (practice or real) with its dashboard",
   "main": "runner.js",
   "scripts": { "start": "node runner.js" },
   "engines": { "node": ">=18" }
