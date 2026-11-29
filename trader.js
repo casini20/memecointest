@@ -249,7 +249,15 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
   if(now()-lastPools>=20000){lastPools=now();jobs.push(get('/api/pools').then(add).catch(()=>{}))}
   await Promise.all(jobs);
   for(let i=queue.length-1;i>=0;i--)if(now()/1000-queue[i].created>=1860)queue.splice(i,1); /* too old by now */
-  if(queue.length>150)queue.splice(0,queue.length-150)}
+  /* oldest first, so the newest eligible coin is taken from the end. When full, the youngest are left out:
+     dropping the older ones would remove every coin just before it is old enough */
+  queue.sort((a,b)=>a.created-b.created);if(queue.length>400)queue.length=400}
+ /* say now and then what happens to queued coins, so a quiet bot explains itself */
+ const tally={checked:0,why:{}};let told=0;
+ const skip=r=>{tally.why[r]=(tally.why[r]||0)+1};
+ function report(){if(!told){told=now();return}if(now()-told<120000)return;told=now();
+  const young=queue.filter(p=>Math.round((now()/1000-p.created)/60)<cfg.minAge).length,why=Object.entries(tally.why).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([r,k])=>`${k}× ${r}`);
+  log(`last 2 min: ${tally.checked} coins checked · ${queue.length} queued, ${young} still younger than ${cfg.minAge} min${why.length?' · not checked: '+why.join(', '):''}`);tally.checked=0;tally.why={}}
  /* the newest few coins, their safety reports fetched side by side */
  async function candidates(){await refill();if(now()<slowUntil)return[];
   /* newest first, but only coins old enough; younger ones wait in line */
@@ -260,11 +268,13 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
   if(!batch.length)return[];
   /* the figures may be minutes old by now, so judge each coin on fresh ones */
   const j=await get('/api/live?a='+batch.map(p=>p.addr).join(',')).catch(()=>null);
-  const ready=batch.filter(p=>{const x=j&&j[p.addr];if(x&&x.liq!=null)return true;p.retry=now()+15000;queue.push(p);return false});
+  const ready=batch.filter(p=>{const x=j&&j[p.addr];if(x&&x.liq!=null)return true;
+   /* no figures: try twice more, then drop it so it cannot hold up the others */
+   if(j)p.tries=(p.tries||0)+1;if(p.tries>=3){seen(p.addr);skip('DexScreener shows no liquidity')}else{if(!j)skip('DexScreener not reachable');p.retry=now()+15000;queue.unshift(p)}return false});
   return(await Promise.all(ready.map(async p=>{const x=j[p.addr],ds=String(p.id).startsWith('ds_'),buyers=ds?x.buys:p.buyers,fell=ds&&p.liq>0?(1-x.liq/p.liq)*100:0;let r;try{r=await feeds('/api/safety?mint='+p.addr)}catch(e){r={status:502,body:{error:e.message}}}
    /* asked too fast: keep the coin and ease off, instead of dropping it */
-   if(r.status>=400&&/\b429\b/.test(r.body.error||'')){slowUntil=now()+30000;queue.push(p);return null}
-   if(r.status>=400){seen(p.addr);return null}
+   if(r.status>=400&&/\b429\b/.test(r.body.error||'')){slowUntil=now()+30000;queue.push(p);skip('RugCheck asked to slow down');return null}
+   if(r.status>=400){seen(p.addr);skip(String(r.body.error||'RugCheck failed').slice(0,90));return null}
    const sf=r.body;
    return{pool:p,sym:String(p.sym).replace(/[^A-Za-z0-9_.$-]/g,'').slice(0,11),addr:p.addr,age:Math.round((now()/1000-p.created)/60),liq:x.liq,px:x.px,fell,vol:x.vol,smart:Math.min(4,Math.floor(buyers/8)),sent:x.buys+x.sells?x.buys/(x.buys+x.sells):.5,top1:sf.top1||0,holders:sf.holders,warns:sf.warns||0,ins:sf.ins||0,creator:sf.creator,badDev:!!(cfg.learn&&sf.creator&&LN.creators.includes(sf.creator)),devAge:sf.devAge==null?99:sf.devAge,mint:sf.mint,honey:sf.honey,devPct:sf.devPct,top10:sf.top10,dng:sf.dng||[],lp:sf.lp,insPct:sf.insPct||0,risks:sf.risks||[],buys:x.buys,sells:x.sells}}))).filter(Boolean)}
  function seen(a){S.seen.push(a);if(S.seen.length>5000)S.seen.splice(0,1000)}
@@ -285,13 +295,13 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
  let said='',short=false,savedSeen=0;
  async function scan(){if(busy)return;busy=true;try{
    reload();await startDay();const why=blocked();if(why){if(why!==said)log('not buying: '+why);said=why;V.chip='NOT BUYING';V.vd='not buying: '+why;return}said='';
-   const list=await candidates();
+   const list=await candidates();report();
    if(!list.length){if(!queue.length){V.chip='SCANNING';V.vd='waiting for new coins'}return}
    let dirty=false;
    for(let n=0;n<list.length;n++){const{pool,...t}=list[n];
     const stop_=()=>list.slice(n+1).reverse().forEach(x=>queue.push(x.pool)); /* not looked at yet: back in line */
     if(blocked()){queue.push(pool);stop_();break}
-    seen(t.addr);V.n++;V.tok[t.addr]={...t,id:t.addr,price:1};const stop=screen(t);Object.assign(V.tok[t.addr],{score:t.score,chk:t.chk});
+    seen(t.addr);V.n++;tally.checked++;V.tok[t.addr]={...t,id:t.addr,price:1};const stop=screen(t);Object.assign(V.tok[t.addr],{score:t.score,chk:t.chk});
     if(stop>=0){decided(t,stop);continue}
     /* one coin that passes ends the round, so open positions get their price check next */
     stop_();
