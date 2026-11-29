@@ -78,11 +78,16 @@ async function balance(a){const url=process.env.SOLANA_RPC_URL||'https://api.mai
  const r=await fetch(url,{method:'POST',signal:AbortSignal.timeout(7000),headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'getBalance',params:[a]})});
  const v=((await r.json()).result||{}).value;if(typeof v!=='number')throw new Error('balance unavailable');return{sol:v/1e9}}
 
+/* api/rate.py: what one SOL is worth, for the dashboard's calculator */
+async function rate(){const r=((await get('https://api.coinbase.com/v2/exchange-rates?currency=SOL',60000)).data||{}).rates||{},eur=f(r.EUR),usd=f(r.USD);
+ if(!(eur>0&&usd>0))throw new Error('rate unavailable');return{eur,usd}}
+
 /* answers the same /api routes as the Python files */
 module.exports=async function feeds(url){const u=new URL(url,'http://x'),q=u.searchParams,mint=q.get('mint')||'';
  const ok=body=>({status:200,body}),bad=(status,error)=>({status,body:{error}});
  try{
   if(u.pathname==='/api/fresh'||u.pathname==='/api/pools'){try{return ok({pools:await(u.pathname==='/api/pools'?pools():fresh())})}catch(e){return ok({pools:[],error:e.message})}}
+  if(u.pathname==='/api/rate')return ok(await rate());
   if(u.pathname==='/api/prices')return ok(await prices(String(q.get('a')||'').split(',').filter(a=>MINT.test(a)).slice(0,30)));
   if(u.pathname==='/api/balance'){const a=q.get('a')||'';if(!MINT.test(a))return bad(400,'bad address');try{return ok(await balance(a))}catch(e){return bad(502,'balance unavailable')}}
   if(u.pathname==='/api/safety'||u.pathname==='/api/coin'){if(!MINT.test(mint))return bad(400,'bad mint');return ok(await(u.pathname==='/api/coin'?coin(mint):safety(mint)))}

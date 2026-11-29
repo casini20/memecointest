@@ -30,6 +30,9 @@ Some hosts do not let web visitors reach your port. A Cloudflare "quick tunnel" 
 - Quick tunnels have no uptime guarantee and Cloudflare means them for testing. The program also uses some of your server's memory.
 - If the tunnel fails, the bot keeps running. Remove the line to switch it off.
 
+## Balance in money
+Under **Balance** you can switch between SOL, euros and dollars, and convert amounts either way. It uses the Coinbase price, refreshed every minute, so money values are approximate. The bot itself always works in SOL.
+
 ## Controls
 - The bot runs whether or not the page is open.
 - **Pause:** no new buys. Open positions still follow the exit rules.

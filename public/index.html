@@ -229,6 +229,10 @@ dialog select{display:block;width:100%;margin-top:6px;background:var(--bg)}
 .trader h2{margin:0 0 6px;font-size:15px;font-weight:600}.trader p{margin:4px 0}.trader pre{margin:12px 0 0;max-height:150px;overflow:auto;white-space:pre-wrap;word-break:break-word;font:11.5px "IBM Plex Mono",monospace;color:var(--mu)}
 .bd.real{color:var(--dn);border-color:var(--dn)}.ct button:disabled{opacity:.4;cursor:default}
 @media(max-width:480px){.pnl .pt,.pnl .pt:first-child{padding-left:10px;padding-right:10px}.pt b{font-size:13.5px;letter-spacing:-.04em}.rt b.big{font-size:15px}}
+.cur{margin-top:16px}.cur button{padding:7px 14px;font-size:12px;white-space:nowrap}
+.calc{display:flex;align-items:center;gap:8px;width:100%;max-width:420px;margin:12px 0 6px}.calc i{font-style:normal;color:var(--mu)}
+.calc label{flex:1;min-width:0;display:flex;align-items:center;border:1px solid var(--ln2);border-radius:10px;padding-right:10px}.calc label:focus-within{border-color:var(--tx)}
+.calc input{flex:1;min-width:0;width:100%;border:0;background:none;padding:8px 10px;outline:0}.calc span{font:500 10.5px "IBM Plex Mono",monospace;color:var(--mu)}
 </style>
 </head>
 <body>
@@ -252,7 +256,10 @@ dialog select{display:block;width:100%;margin-top:6px;background:var(--bg)}
 <section class="sec trader" id="trader" hidden></section>
 <div class="duo">
 <section class="sec stats" aria-label="Account overview">
-  <div class="hero"><span class="lbl">Balance</span><b id="bal">$0</b></div>
+  <div class="hero"><span class="lbl">Balance</span><b id="bal">0.0000 SOL</b>
+    <div class="seg cur" role="group" aria-label="Show balance in" id="cur"><button data-c="sol">SOL</button><button data-c="eur">€ EUR</button><button data-c="usd">$ USD</button></div>
+    <div class="calc"><label><input id="cvs" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Amount in SOL"><span>SOL</span></label><i aria-hidden="true">⇄</i><label><input id="cvm" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Amount in money"><span id="cvc">EUR</span></label></div>
+    <small class="mu" id="cvr">loading the SOL price…</small></div>
   <div class="counts"><div class="kp"><span class="lbl">Trades</span><b id="nt">0</b></div><div class="kp"><span class="lbl">Wins</span><b id="nw">0</b></div><div class="kp"><span class="lbl">Losses</span><b id="nl">0</b></div></div>
   <div class="pnl" id="pnl"></div>
 </section>
@@ -301,7 +308,7 @@ const AGENTS=[
 let S,running=false,shown=0,twId=0;const jf=(u,ms=8000)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);return fetch(u,{signal:c.signal}).finally(()=>clearTimeout(t))};
 function equity(){return S.cash+S.pos.reduce((a,p)=>a+p.sh*p.t.price,0)}
 function fresh(){return{start:0,cash:0,real:0,today:0,hist:[],pk:0,dd:0,pos:[],closed:[],chips:[],st:AGENTS.map(()=>({p:0,f:0,s:'idle',n:'waiting',h:[]})),exits:0,wins:0,n:0,ent:0,filt:0,chip:'NOT CONNECTED',vd:'waiting for your server…',px:0,queued:0}}
-function tween(to){const id=++twId,from=shown,t0=performance.now();(function f(t){if(id!==twId)return;const k=Math.min(1,(t-t0)/500);shown=from+(to-from)*k;g('bal').textContent=$(shown);if(k<1)requestAnimationFrame(f)})(t0)}
+function tween(to){const id=++twId,from=shown,t0=performance.now();(function f(t){if(id!==twId)return;const k=Math.min(1,(t-t0)/500);shown=from+(to-from)*k;g('bal').textContent=MONEY.show(shown);if(k<1)requestAnimationFrame(f)})(t0)}
 function render(){
  const e=equity();tween(e);
  g('nt').textContent=S.ent;g('nw').textContent=S.wins;g('nl').textContent=S.exits-S.wins;g('chip').textContent=S.chip;
@@ -655,6 +662,24 @@ button();
 const again=()=>{let id='';try{id=localStorage.getItem(WK)}catch(e){}if(id==='phantom'&&!addr)connect(id,true)};
 document.readyState==='complete'?again():addEventListener('load',again);
 return{connect}})();
+/* ---- balance in SOL or money, with a small calculator. Display only: the bot always works in SOL ---- */
+const MONEY=(()=>{
+const MK='agentdesk:currency';let O={show:'sol',money:'eur'},rate=null,at=0,last='cvs';
+try{O={...O,...JSON.parse(localStorage.getItem(MK))}}catch(e){}
+const fmt=(n,c)=>n.toLocaleString('en-US',{style:'currency',currency:c.toUpperCase()});
+const show=v=>O.show!=='sol'&&rate?fmt(v*rate[O.show],O.show):$(v);
+/* accepts a comma or a point as the decimal mark */
+const read=s=>{s=s.trim().replace(/\s/g,'');if(s.includes(',')&&!s.includes('.'))s=s.replace(',','.');else s=s.replace(/,/g,'');return s&&isFinite(Number(s))?Number(s):null};
+function convert(){const from=g(last),to=g(last==='cvs'?'cvm':'cvs'),v=read(from.value);
+ to.value=v==null||!rate?'':last==='cvs'?(v*rate[O.money]).toFixed(2):String(+(v/rate[O.money]).toFixed(6))}
+function paint(){[...g('cur').children].forEach(b=>{const on=b.dataset.c===O.show;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
+ g('cvc').textContent=O.money.toUpperCase();g('bal').textContent=show(shown);
+ g('cvr').textContent=rate?'1 SOL ≈ '+fmt(rate[O.money],O.money)+(Date.now()-at>300000?' · old price':' · Coinbase')+(O.show!=='sol'?' · balance '+$(shown):''):'SOL price unavailable';convert()}
+async function load(){try{const r=await jf('/api/rate'),j=await r.json();if(r.ok&&j.eur>0&&j.usd>0){rate=j;at=Date.now()}}catch(e){}paint()}
+g('cur').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;O.show=b.dataset.c;if(O.show!=='sol')O.money=O.show;try{localStorage.setItem(MK,JSON.stringify(O))}catch(_){}paint()});
+['cvs','cvm'].forEach(i=>g(i).addEventListener('input',()=>{last=i;convert()}));
+load();setInterval(load,60000);
+return{show}})();
 /* ---- the connection to your server ---- */
 const SERVER=(()=>{
 const SK='agentdesk:runner';let key='',loading=false,dirty=0,sendT=0,lastChip=null,lastTrade=null,mode='',asked=false,ver=0,on=false;
