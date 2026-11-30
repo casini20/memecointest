@@ -715,6 +715,9 @@ function lessons(l){const el=g('lsn');el.hidden=!l;if(!l)return;
  if(el.dataset.k!==html){el.dataset.k=html;el.innerHTML=html}}
 g('lsn').addEventListener('click',e=>{if(e.target.closest('#lon')){cfg.learn=cfg.learn?0:1;rules();return}
  if(e.target.closest('#lfg'))dlg('Forget all lessons?','<p class="mu">Learned limits and blocked creator wallets are erased. Your own trading rules stay.</p>','Forget',async()=>{if(await post('/forget',{}))load()})});
+/* coins arrive in groups: show them one at a time, faster when more are waiting */
+const line=[];
+(function drip(){const c=document.hidden?(line.length=0,null):line.shift();if(c)NV.fire(c.stop,c.sym,c.why);setTimeout(drip,c?Math.max(300,Math.min(1500,6000/(line.length+1))):200)})();
 function apply(j){const first=lastCoin===null,b=j.bot,real=b.mode==='real';
  for(const k in j.tok||{})TOK[k]=Object.assign(TOK[k]||{},j.tok[k]);
  S=Object.assign(fresh(),j.s||{chip:'NOT RUNNING',vd:b.error||'the bot is starting…'});S.pos.forEach(p=>{p.t=TOK[p.t.id]=TOK[p.t.id]||p.t});
@@ -727,7 +730,7 @@ function apply(j){const first=lastCoin===null,b=j.bot,real=b.mode==='real';
  status(b.error?'bot not running':mode!=='running'?mode:quiet?'running · no market data':'running on server',running&&!b.error);
  /* send every coin checked since the last refresh through the robots (not a backlog from a hidden tab) */
  const newest=S.recent.length?S.recent[S.recent.length-1].n:0;
- if(!first&&!document.hidden)S.recent.filter(c=>c.n>lastCoin).slice(-10).forEach(c=>NV.fire(c.stop,c.sym,c.why));lastCoin=newest;
+ if(!first&&!document.hidden)line.push(...S.recent.filter(c=>c.n>lastCoin));if(line.length>30)line.splice(0,line.length-30);lastCoin=newest;
  const x=S.closed[0],tid=x?x.id+x.at:'';if(lastTrade!==null&&x&&tid!==lastTrade)NV.close(x);lastTrade=tid;
  if(first)shown=equity();card(b);lessons(j.s&&j.s.learned);render();if(DR)renderDr()}
 async function load(){if(loading||!on)return;if(!key){status('enter your key');if(!asked&&!g('dlg').open)ask();return}loading=true;const at=ver;

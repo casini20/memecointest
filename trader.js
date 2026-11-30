@@ -246,7 +246,7 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
   const add=j=>((j&&j.pools)||[]).slice().sort((a,b)=>a.created-b.created).forEach(p=>{if(!S.seen.includes(p.addr)&&now()/1000-p.created<1800&&!queue.some(x=>x.addr===p.addr))queue.push(p)});
   const jobs=[];
   if(now()-lastFresh>=3000){lastFresh=now();jobs.push(get('/api/fresh').then(add).catch(()=>{}))}
-  if(now()-lastPools>=20000){lastPools=now();jobs.push(get('/api/pools').then(add).catch(()=>{}))}
+  if(now()-lastPools>=15000){lastPools=now();jobs.push(get('/api/pools').then(add).catch(()=>{}))}
   await Promise.all(jobs);
   if(queue.length>40)queue.splice(0,queue.length-40)}
  /* the newest few coins, their safety reports fetched side by side */

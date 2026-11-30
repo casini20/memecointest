@@ -17,18 +17,27 @@ const liqOf=p=>f((p.liquidity||{}).usd);
 const dexPairs=async(list,ttl)=>(await get(`${DS}/latest/dex/tokens/${list.join(',')}`,ttl)).pairs||[];
 
 /* api/pools.py */
-async function pools(){const j=await get(`${GT}/networks/solana/new_pools?page=1`,20000);
+/* each call reads the next page in turn, the first one most often; GeckoTerminal's free limit is about 5 a minute */
+const PAGES=[1,2,1,3];let turn=0;
+async function pools(){const j=await get(`${GT}/networks/solana/new_pools?page=${PAGES[turn++%PAGES.length]}`,14000);
  return(j.data||[]).map(p=>{const a=p.attributes,v=a.volume_usd||{},tx=(a.transactions||{}).m5||{},id=p.relationships.base_token.data.id;
   return{id:p.id,sym:symbol(a.name.split(' / ')[0]),addr:id.slice(id.indexOf('_')+1),created:Date.parse(a.pool_created_at)/1000,
    liq:f(a.reserve_in_usd),vol:spike(v),buys:f(tx.buys),sells:f(tx.sells),buyers:f(tx.buyers)}})}
 
-/* api/fresh.py */
-async function fresh(){const addrs=[];let failed=0,why;
- for(const path of['/token-profiles/latest/v1','/token-boosts/latest/v1']){try{for(const t of await get(DS+path,3000)){const a=t.tokenAddress||'';if(t.chainId==='solana'&&MINT.test(a)&&!addrs.includes(a))addrs.push(a)}}catch(e){failed++;why=e}}
- if(failed===2)throw why;
+/* like api/fresh.py, with more DexScreener lists */
+/* DexScreener lists of coins, with how long each answer is reused */
+const LISTS=[['/token-profiles/latest/v1',3000],['/token-boosts/latest/v1',3000],['/token-profiles/recent-updates/v1',6000],
+ ['/community-takeovers/latest/v1',10000],['/ads/latest/v1',10000],['/token-boosts/top/v1',15000]];
+async function fresh(){const got=await Promise.allSettled(LISTS.map(([path,ttl])=>get(DS+path,ttl)));
+ if(got.every(x=>x.status==='rejected'))throw got[0].reason;
+ const found=new Set();for(const x of got)if(x.status==='fulfilled'&&Array.isArray(x.value))for(const t of x.value){const a=t.tokenAddress||'';if(t.chainId==='solana'&&MINT.test(a))found.add(a)}
+ /* asked in small groups, because one answer holds a limited number of pairs */
+ const addrs=[...found].slice(0,90),groups=[];for(let i=0;i<addrs.length;i+=15)groups.push(addrs.slice(i,i+15));
+ const pairs=await Promise.allSettled(groups.map(g=>dexPairs(g,6000)));
+ if(pairs.length&&pairs.every(x=>x.status==='rejected'))throw pairs[0].reason;
  const best=new Map();
- if(addrs.length)for(const p of await dexPairs(addrs.slice(0,30),3000)){const a=(p.baseToken||{}).address;
-  if(p.chainId==='solana'&&addrs.includes(a)&&(!best.has(a)||liqOf(p)>liqOf(best.get(a))))best.set(a,p)}
+ for(const x of pairs)if(x.status==='fulfilled')for(const p of x.value){const a=(p.baseToken||{}).address;
+  if(p.chainId==='solana'&&found.has(a)&&(!best.has(a)||liqOf(p)>liqOf(best.get(a))))best.set(a,p)}
  const out=[],now=Date.now()/1000;
  for(const[a,p]of best){const created=f(p.pairCreatedAt)/1000;if(!created||now-created>7200)continue;
   const tx=(p.txns||{}).m5||{};
