@@ -446,13 +446,17 @@ function flights(t){for(let i=FL.length-1;i>=0;i--){const f=FL[i];if(t<f.t0)cont
 function arc(n,rx,ry){const P=[],L=[0];for(let i=0;i<=120;i++){const a=(128+i*284/120)*Math.PI/180;P.push([Math.cos(a)*rx,Math.sin(a)*ry]);if(i)L.push(L[i-1]+Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]))}
  return Array.from({length:n},(_,k)=>{const d=L[120]*(n>1?k/(n-1):.5);let i=0;while(i<120&&L[i]<d)i++;return P[i]})}
 const born=new Map();
+/* coin bubbles that were dragged keep their place relative to the Watchers robot, per layout and screen size */
+const BK='agentdesk:bubbles';let spotsMoved={};try{spotsMoved=JSON.parse(localStorage.getItem(BK))||{}}catch(e){}
+function saveBubbles(){const all=spotsMoved[key()]||{};for(const id in all)if(!S.pos.some(p=>p.t.id===id))delete all[id];try{localStorage.setItem(BK,JSON.stringify(spotsMoved))}catch(e){}}
+function moveBubble(id,x,y){const w=by.watch;(spotsMoved[key()]=spotsMoved[key()]||{})[id]=[(clamp(x,24,W-24)-w.x)/W,(clamp(y,24,H-24)-w.y)/H]}
 function watched(t){for(const id of born.keys())if(!S.pos.some(p=>p.t.id===id))born.delete(id);
  if(!V.watched||!S.pos.length)return;const w=by.watch,n=S.pos.length,sm=W<640;
  const cr=clamp(R0*(n>7?.82:n>5?.95:1.08),17,27),right=Math.max(...AGENTS.map((_,i)=>by['a'+i].x));
  let rx=sm?W*.33:Math.min(R0*5,W-w.x-cr-6);if(!sm&&V.layout==='circle')rx=Math.min(rx,w.x-right-R0-cr-8);rx=Math.max(rx,cr*2.3);const ry=sm?R0*3.6:rx<90?R0*5.2:R0*3.9;
  const spots=arc(n,rx,ry);
  S.pos.forEach((p,i)=>{const still=RM,fx=still?0:Math.sin(t/900+i*1.9)*3,fy=still?0:Math.cos(t/760+i*2.6)*3;
-  if(!born.has(p.t.id))born.set(p.t.id,t);const k=ease(clamp((t-born.get(p.t.id))/800,0,1)),tx=clamp(w.x+spots[i][0]+fx,cr+4,W-cr-4),ty=clamp(w.y+spots[i][1]+fy,cr+4,H-cr-4),c=by.core,x=c.x+(tx-c.x)*k,y=c.y+(ty-c.y)*k;
+  if(!born.has(p.t.id))born.set(p.t.id,t);const own=(spotsMoved[key()]||{})[p.t.id],at=own?[own[0]*W,own[1]*H]:spots[i],k=ease(clamp((t-born.get(p.t.id))/800,0,1)),tx=clamp(w.x+at[0]+(own?0:fx),cr+4,W-cr-4),ty=clamp(w.y+at[1]+(own?0:fy),cr+4,H-cr-4),c=by.core,x=c.x+(tx-c.x)*k,y=c.y+(ty-c.y)*k;
   const r=(p.t.price/p.entry-1)*100,up=r>=0,col=up?C.up:C.dn;
   cx.setLineDash([3,4]);cx.beginPath();cx.moveTo(w.x,w.y);cx.lineTo(x,y);cx.strokeStyle=hexa(col,.45);cx.lineWidth=1;cx.stroke();cx.setLineDash([]);
   if(!still){const u=(t/1100+i*.37)%1;cx.beginPath();cx.arc(w.x+(x-w.x)*u,w.y+(y-w.y)*u,2.2,0,6.283);cx.fillStyle=EXTRA.watch;cx.fill()}
@@ -469,7 +473,7 @@ function fxs(dt){RP.forEach(r=>{r.r+=(r.max-r.r)*.07*dt/16;r.l-=dt/700;cx.stroke
 function frame(t){requestAnimationFrame(frame);if(document.hidden||!W||!S)return;const dt=Math.min(50,T?t-T:16);T=t;cx.clearRect(0,0,W,H);HIT.length=0;
  N.forEach(n=>n.fl=Math.max(0,n.fl-dt/500));edges(t,dt);fxs(dt);nodes(t);history();watched(t);flights(t);bubble(t)}
 const pt=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}},hitAt=p=>HIT.find(h=>Math.hypot(h.x-p.x,h.y-p.y)<h.r)||null;
-function tipHtml(h){if(h.t==='pos'){const p=h.p,r=(p.t.price/p.entry-1)*100;return`<b>${esc(p.t.sym)}</b> open · ${r>=0?'+':''}${r.toFixed(2)}%<br><span class="mu">click for details</span>`}
+function tipHtml(h){if(h.t==='pos'){const p=h.p,r=(p.t.price/p.entry-1)*100;return`<b>${esc(p.t.sym)}</b> open · ${r>=0?'+':''}${r.toFixed(2)}%<br><span class="mu">click for details · drag to move</span>`}
  if(h.t==='note')return`<b>${esc(h.c.sym)}</b> ${sg(h.c.pnl)}<br><span class="mu">${esc(h.c.why)} · click for details</span>`;
  return`<b>${esc(h.n.name.toUpperCase())}</b><br><span class="mu">click for info · drag to move</span>`}
 function apply(){theme();document.documentElement.dataset.theme=V.theme;const w=g('nvw');w.style.setProperty('--sbh',(W&&cv.getBoundingClientRect().width<640?Math.max(720,V.height):V.height)+'px');w.classList.toggle('grid',V.grid);if(!V.fx){RP.length=0;TX.length=0}if(!V.bubbles)say=null;size()}
@@ -481,10 +485,12 @@ return{
   theme();W=cv.getBoundingClientRect().width;apply();let lw=W;
   const rs=()=>{const w=cv.getBoundingClientRect().width;if((w<640)!==(lw<640)){lw=w;apply()}else{lw=w;size()}};
   window.ResizeObserver?new ResizeObserver(rs).observe(cv):addEventListener('resize',rs);
-  cv.addEventListener('pointerdown',e=>{const p=pt(e),h=hitAt(p);down={p,moved:false};if(h&&h.t==='node'){drag=h.n;cv.setPointerCapture&&cv.setPointerCapture(e.pointerId)}});
-  cv.addEventListener('pointermove',e=>{const p=pt(e);if(down&&drag){if(Math.hypot(p.x-down.p.x,p.y-down.p.y)>5)down.moved=true;if(down.moved){drag.x=clamp(p.x,20,W-20);drag.y=clamp(p.y,20,H-20);drag.u=drag.x/W;drag.v=drag.y/H}}
+  cv.addEventListener('pointerdown',e=>{const p=pt(e),h=hitAt(p);down={p,moved:false};if(h&&(h.t==='node'||h.t==='pos')){drag=h.t==='node'?h.n:{bubble:h.p.t.id,dx:h.x-p.x,dy:h.y-p.y};cv.setPointerCapture&&cv.setPointerCapture(e.pointerId)}});
+  /* a finger on something movable drags it; anywhere else still scrolls the page */
+  cv.addEventListener('touchstart',e=>{const h=e.touches.length===1&&hitAt(pt(e.touches[0]));if(h&&(h.t==='node'||h.t==='pos'))e.preventDefault()},{passive:false});
+  cv.addEventListener('pointermove',e=>{const p=pt(e);if(down&&drag){if(Math.hypot(p.x-down.p.x,p.y-down.p.y)>5)down.moved=true;if(down.moved){if(drag.bubble)moveBubble(drag.bubble,p.x+drag.dx,p.y+drag.dy);else{drag.x=clamp(p.x,20,W-20);drag.y=clamp(p.y,20,H-20);drag.u=drag.x/W;drag.v=drag.y/H}}}
    hov=hitAt(p);const dg=drag&&down&&down.moved;cv.style.cursor=dg?'grabbing':hov?'pointer':'default';if(hov&&!dg){tip.innerHTML=tipHtml(hov);tip.style.left=Math.max(4,Math.min(W-230,p.x+14))+'px';tip.style.top=Math.max(4,Math.min(H-80,p.y+14))+'px';tip.style.opacity=1}else tip.style.opacity=0});
-  cv.addEventListener('pointerup',e=>{const p=pt(e);if(drag&&down&&down.moved)saveNode(drag);else if(down){const h=hitAt(p);if(h){if(h.t==='pos')openCoin(h.p.t.id);else if(h.t==='note')openCoin(h.c.id);else openNode(h.n.id)}}drag=null;down=null});
+  cv.addEventListener('pointerup',e=>{const p=pt(e);if(drag&&down&&down.moved)drag.bubble?saveBubbles():saveNode(drag);else if(down){const h=hitAt(p);if(h){if(h.t==='pos')openCoin(h.p.t.id);else if(h.t==='note')openCoin(h.c.id);else openNode(h.n.id)}}drag=null;down=null});
   cv.addEventListener('pointercancel',()=>{drag=null;down=null});cv.addEventListener('pointerleave',()=>{hov=null;tip.style.opacity=0});
   requestAnimationFrame(frame)},
  apply,
@@ -494,7 +500,7 @@ return{
   const E2=[];for(let i=0;i<P.length-1;i++)E2.push(E.find(e=>!e.x&&e.a===P[i]&&e.b===P[i+1]));
   if(FL.length>=14)FL.shift();FL.push({c,P,E:E2,k:0,t0:start,sd:RM?20:V.hop,sym,stop,why:why||'',tr:[]})},
  close(c){const n=by.exit;ripple(n.x,n.y,R0*2,c.pnl>0?2:1);text(n.x,n.y-R0-12,sg(c.pnl))},
- resetLayout(){try{const all=loadL();delete all[key()];localStorage.setItem(LK,JSON.stringify(all))}catch(e){}layout()},node:id=>by[id],
+ resetLayout(){try{const all=loadL();delete all[key()];localStorage.setItem(LK,JSON.stringify(all))}catch(e){}delete spotsMoved[key()];saveBubbles();layout()},node:id=>by[id],
  avatar(c,glyph){const x=c.getContext('2d'),w=c.width,n=N.find(n=>n.glyph===glyph);x.clearRect(0,0,w,w);robot(x,w/2,w*.54,w*.25,n?colOf(n):EXTRA.core,glyph,0,0,0)}
 }})();
 NV.init();
