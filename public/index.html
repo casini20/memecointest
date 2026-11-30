@@ -348,6 +348,14 @@ function onScreen(){const st=S.st.map(s=>({p:s.p,f:s.f}));let seen=S.n,bought=S.
  for(const c of LINE){hold(c,0);seen--}
  for(const x of NV.flying())hold(x.c,x.k);
  return{st,seen:Math.max(0,seen),bought}}
+/* The bot buys at once. The page shows a buy only when that coin's animation reaches the Decision Maker. */
+let RAW=null;
+function veil(){const now=performance.now(),held=NV.flying().filter(f=>f.c.stop<0&&f.k<f.P.length-1&&now<f.t0+(f.P.length-1)*f.sd+500).map(f=>f.c);
+ if(!held.length)return{...RAW};
+ const ids=new Set(held.map(c=>c.id)),hide=RAW.pos.filter(p=>ids.has(p.t.id)),v={...RAW,
+  pos:RAW.pos.filter(p=>!ids.has(p.t.id)),cash:RAW.cash+hide.reduce((a,p)=>a+p.cost,0),chips:RAW.chips.filter(c=>!ids.has(c.id)),ent:Math.max(0,RAW.ent-hide.length)};
+ if(held.some(c=>String(RAW.chip).includes(c.sym))){v.chip='CHECKING '+held[0].sym;v.vd='checking '+held[0].sym+'…'}
+ return v}
 const NV=(()=>{
 const cv=g('nv'),cx=cv.getContext('2d'),tip=g('nvt'),RM=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion:reduce)').matches;
 let W=0,H=0,R0=22,T=0,hov=null,drag=null,down=null,C={};
@@ -408,7 +416,7 @@ function robot(c,x,y,R,col,glyph,st,t,ph){const eye=st===1?C.up:st===-1?C.dn:col
  c.fillStyle=C.fg;c.textAlign='center';c.textBaseline='middle';c.font=font(600,R*(glyph.length>1?.5:.62),true);c.fillText(glyph,0,.69*R);c.textBaseline='alphabetic';c.restore()}
 function arrive(f,n){n.fl=1;
  if(n.ag){const i=n.i;if(f.stop===i){n.st=-1;n.stT=T+1800;ripple(n.x,n.y,R0*2.4,1.5);if(V.bubbles)say={n,s:short(f.sym+' · '+f.why),t:T}}else{n.st=1;n.stT=T+1100}}
- else if(n.id==='core'){n.st=1;n.stT=T+1800;ripple(n.x,n.y,R0*4,2);say=null;text(n.x,n.y-R0*3.7,'BUY '+f.sym)}}
+ else if(n.id==='core'){n.st=1;n.stT=T+1800;ripple(n.x,n.y,R0*4,2);say=null;text(n.x,n.y-R0*3.7,'BUY '+f.sym);if(RAW){S=veil();render()}}}
 let say=null;
 function edges(t,dt){const hn=hov&&hov.t==='node'?hov.n:null;
  if(V.layout==='circle'){const c=by.core;AGENTS.forEach((_,i)=>{const n=by['a'+i],lit=n.st===1&&t<n.stT;cx.beginPath();cx.moveTo(c.x,c.y);cx.lineTo(n.x,n.y);cx.lineWidth=lit?1.5:1;cx.strokeStyle=lit?hexa(colOf(n),.55):rgba(.07);cx.stroke()})}
@@ -728,7 +736,11 @@ g('lsn').addEventListener('click',e=>{if(e.target.closest('#lon')){cfg.learn=cfg
 (function drip(){const c=document.hidden?(LINE.length=0,null):LINE.shift();if(c)NV.fire(c);setTimeout(drip,c?Math.max(300,Math.min(1500,6000/(LINE.length+1))):200)})();
 function apply(j){const first=lastCoin===null,b=j.bot,real=b.mode==='real';
  for(const k in j.tok||{})TOK[k]=Object.assign(TOK[k]||{},j.tok[k]);
- S=Object.assign(fresh(),j.s||{chip:'NOT RUNNING',vd:b.error||'the bot is starting…'});S.pos.forEach(p=>{p.t=TOK[p.t.id]=TOK[p.t.id]||p.t});
+ RAW=Object.assign(fresh(),j.s||{chip:'NOT RUNNING',vd:b.error||'the bot is starting…'});RAW.pos.forEach(p=>{p.t=TOK[p.t.id]=TOK[p.t.id]||p.t});
+ /* every coin checked since the last refresh goes through the robots (not a backlog from a hidden tab). A bought one skips the line. */
+ const newest=RAW.recent.length?RAW.recent[RAW.recent.length-1].n:0;
+ if(!first&&!document.hidden)for(const c of RAW.recent.filter(c=>c.n>lastCoin))c.stop<0?NV.fire(c):LINE.push(c);if(LINE.length>30)LINE.splice(0,LINE.length-30);lastCoin=newest;
+ S=veil();
  let redraw=false;if(REAL!==real){REAL=real;redraw=true}
  if(!dirty){const next={...cfg,...j.cfg};if(Object.keys(j.cfg).some(k=>cfg[k]!==j.cfg[k])||V.off.join()!==j.off.join()){cfg=next;V.off=j.off.slice();redraw=true;if(DR&&DR.cfg)renderCfg()}}
  cfg.start=S.start;if(redraw){drawStudio();NV.apply()}
@@ -736,9 +748,6 @@ function apply(j){const first=lastCoin===null,b=j.bot,real=b.mode==='real';
  const bd=document.querySelector('.bd');bd.textContent=real?'REAL MONEY':'practice · no money';bd.classList.toggle('real',real);
  const quiet=j.s&&j.s.lastOk&&j.now-j.s.lastOk>60000;
  status(b.error?'bot not running':mode!=='running'?mode:quiet?'running · no market data':'running on server',running&&!b.error);
- /* send every coin checked since the last refresh through the robots (not a backlog from a hidden tab) */
- const newest=S.recent.length?S.recent[S.recent.length-1].n:0;
- if(!first&&!document.hidden)LINE.push(...S.recent.filter(c=>c.n>lastCoin));if(LINE.length>30)LINE.splice(0,LINE.length-30);lastCoin=newest;
  const x=S.closed[0],tid=x?x.id+x.at:'';if(lastTrade!==null&&x&&tid!==lastTrade)NV.close(x);lastTrade=tid;
  if(first)shown=equity();card(b);lessons(j.s&&j.s.learned);render();if(DR)renderDr()}
 async function load(){if(loading||!on)return;if(!key){status('enter your key');if(!asked&&!g('dlg').open)ask();return}loading=true;const at=ver;

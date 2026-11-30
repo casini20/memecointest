@@ -277,7 +277,7 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
   if(!ok){V.filt++;V.chip='FILTERED '+t.sym;V.vd=`${t.sym} stopped by ${AGENTS[stop].name}: ${V.st[stop].n}`}
   else if(waiting){V.chip='CONFIRMING '+t.sym;V.vd=`${t.sym} passed every check, waiting for the chain to confirm the buy`}
   /* every coin, numbered, so the dashboard can animate each one */
-  V.recent.push({n:V.n,sym:t.sym,stop,why:ok?'':V.st[stop].n});if(V.recent.length>30)V.recent.shift();
+  V.recent.push({n:V.n,id:t.addr,sym:t.sym,stop,why:ok?'':V.st[stop].n});if(V.recent.length>30)V.recent.shift();
   saveView()}
  let said='',short=false,savedSeen=0;
  async function scan(){if(busy)return;busy=true;try{
