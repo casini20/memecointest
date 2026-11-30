@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* The bot. It trades for ONE wallet: yours. runner.js starts it and the dashboard shows and controls it.
    This file opens no port. Needs Node 18+ and a Jupiter API key. Setup: README.md and REAL_TRADING.md
-     node trader.js                  run on its own, without the dashboard (practice unless TRADER_MODE=real)
+     node trader.js                  run on its own, without the dashboard (practice unless TRADER_MODE=real; real trading starts without further questions)
    Trading rules come from trader-settings.json (made in the dashboard: Trading rules). Without it: 5% of equity
    per trade, 4 open positions, no daily limits.
      node trader.js check            test keys and wallet, trade nothing
@@ -12,7 +12,7 @@
    While running: a file named STOP blocks new buys (open positions are still sold by the rules).
    A file named SELLALL sells everything and blocks new buys. */
 'use strict';
-const fs=require('fs'),path=require('path'),strategy=require('./strategy.js'),learn=require('./learn.js');
+const fs=require('fs'),path=require('path'),strategy=require('./strategy.js'),learn=require('./learn.js'),wallet=require('./wallet.js');
 const SOL='So11111111111111111111111111111111111111112',LAM=1e9,CAIP='solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp';
 const ADDR=/^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const sol=l=>(l/LAM).toFixed(5)+' SOL',sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -30,9 +30,14 @@ function settings(env){
   prio:num('MAX_PRIORITY_FEE_LAMPORTS',1000000,0,10000000),practiceFee:num('PRACTICE_FEE_LAMPORTS',500000,0,10000000),
   jupKey:env.JUPITER_API_KEY||'',jupGap:num('JUPITER_MIN_MS',1100,0,60000),rpc:env.SOLANA_RPC_URL||'https://api.mainnet-beta.solana.com',
   appId:env.PRIVY_APP_ID||'',secret:env.PRIVY_APP_SECRET||'',walletId:env.PRIVY_WALLET_ID||'',wallet:env.WALLET_ADDRESS||'',
-  confirmed:env.REAL_TRADING_CONFIRM==='I CAN LOSE THIS MONEY'};
+  signer:null};
+ /* a key of its own wallet takes the place of Privy. Kept out of sight, so printing the settings cannot show it. */
+ if(env.PHANTOM_PRIVATE_KEY){const w=wallet.load(env.PHANTOM_PRIVATE_KEY);Object.defineProperty(c,'signer',{value:w,enumerable:false});c.wallet=w.address}
  return c}
-function need(c,keys){const names={jupKey:'JUPITER_API_KEY',appId:'PRIVY_APP_ID',secret:'PRIVY_APP_SECRET',walletId:'PRIVY_WALLET_ID',wallet:'WALLET_ADDRESS'};
+const walletKeys=c=>c.signer?[]:['appId','secret','walletId','wallet'];
+async function checkAccess(c,api){need(c,walletKeys(c));if(!c.signer){const w=await api.walletInfo();if(w.address!==c.wallet)throw new Error('WALLET_ADDRESS does not match the Privy wallet')}}
+function need(c,keys){if(!c.signer&&keys.includes('appId')&&!c.appId&&!c.secret)throw new Error('Missing in .env: PHANTOM_PRIVATE_KEY');
+ const names={jupKey:'JUPITER_API_KEY',appId:'PRIVY_APP_ID',secret:'PRIVY_APP_SECRET',walletId:'PRIVY_WALLET_ID',wallet:'WALLET_ADDRESS'};
  const miss=keys.filter(k=>!c[k]).map(k=>names[k]);if(miss.length)throw new Error('Missing in .env: '+miss.join(', '))}
 
 /* trading rules, same names and ranges as the dashboard sliders; 0 switches a daily limit off */
@@ -58,8 +63,9 @@ function services(c,fetchFn){
  return{
   order:q=>jup('/order?'+new URLSearchParams(q)),
   execute:b=>call('https://api.jup.ag/swap/v2/execute',{method:'POST',ms:60000,headers:{'x-api-key':c.jupKey,'content-type':'application/json'},body:JSON.stringify(b)},'Jupiter'), /* its own rate limit, so it does not wait behind quotes */
-  sign:async tx=>{const j=await privy(`/wallets/${c.walletId}/rpc`,{method:'signTransaction',params:{transaction:tx,encoding:'base64'}});const s=j.data&&j.data.signed_transaction;if(!s)throw new Error('Privy returned no signed transaction');return s},
-  signAndSend:async tx=>(await privy(`/wallets/${c.walletId}/rpc`,{method:'signAndSendTransaction',caip2:CAIP,params:{transaction:tx,encoding:'base64'}})).data.hash,
+  sign:async tx=>{if(c.signer)return c.signer.sign(tx).tx;const j=await privy(`/wallets/${c.walletId}/rpc`,{method:'signTransaction',params:{transaction:tx,encoding:'base64'}});const s=j.data&&j.data.signed_transaction;if(!s)throw new Error('Privy returned no signed transaction');return s},
+  signAndSend:async tx=>{if(c.signer){const s=c.signer.sign(tx);await rpc('sendTransaction',[s.tx,{encoding:'base64',preflightCommitment:'confirmed'}]);return s.signature}
+   return(await privy(`/wallets/${c.walletId}/rpc`,{method:'signAndSendTransaction',caip2:CAIP,params:{transaction:tx,encoding:'base64'}})).data.hash},
   walletInfo:()=>privy('/wallets/'+c.walletId),
   createWallet:()=>privy('/wallets',{chain_type:'solana'}),
   balance:async()=>(await rpc('getBalance',[c.wallet,{commitment:'confirmed'}])).value,
@@ -209,11 +215,11 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
    if(!p.liq0){if(x.liq>0){p.liq0=x.liq;p.px0=x.px}continue}
    const fell=(1-x.liq/p.liq0)*100;if(fell>=cfg.liqDrop&&!p.dropped){p.dropped=true;log(`WARNING: liquidity of ${p.sym} fell ${fell.toFixed(0)}%, selling`)}}}
  /* look back at one losing trade that is due; runs beside the trading loop so it never delays a sale */
- let studying=false;
- async function study(){if(studying)return;const job=LN.queue.find(x=>now()>=x.due);if(!job)return;studying=true;try{
+ let studying=false,retired=false;
+ async function study(){if(studying||retired)return;const job=LN.queue.find(x=>now()>=x.due);if(!job)return;studying=true;try{
    const ask=async u=>{try{return await get(u)}catch(e){return null}};
    const[lv,report]=await Promise.all([ask('/api/live?a='+job.mint),ask(`/api/safety?mint=${job.mint}&again=1`)]);
-   if(!LN.queue.includes(job))return; /* forgotten while we were looking */
+   if(retired||!LN.queue.includes(job))return; /* forgotten while we were looking */
    const live=lv&&lv[job.mint];
    if(!live&&!report&&++job.tries<3){job.due=now()+60000;saveLearned();return}
    LN.queue.splice(LN.queue.indexOf(job),1);
@@ -309,7 +315,7 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
    learned:{lessons:LN.lessons.slice(0,15),creators:LN.creators.length,waiting:LN.queue.length,
     active:rules.learn?Object.keys(LN.rules).filter(k=>learn.TUNE[k]&&cfg[k]!==rules[k]).map(k=>({k,name:learn.TUNE[k].label,unit:learn.TUNE[k].unit,yours:rules[k],now:cfg[k]})):[]},
    n:V.n,recent:V.recent,filt:V.filt,ent:S.buys,exits:S.trades,wins:S.wins,px:S.pos.length?Math.min(...S.pos.map(p=>p.quotedAt)):0,queued:queue.length,lastOk:V.lastOk}}}
- return{scan,manage,mark,study,forget,buy,sell,reset,dashboard,blocked,saveView,state:()=>S,save,rules:()=>rules}}
+ return{retire:()=>{retired=true},scan,manage,mark,study,forget,buy,sell,reset,dashboard,blocked,saveView,state:()=>S,save,rules:()=>rules}}
 
 const shownWhy=w=>w==='SELLALL'?'sold with Stop':w;
 /* the two transactions built here (unsigned): close an empty token account, and a plain SOL transfer */
@@ -326,7 +332,7 @@ async function main(){
  loadEnv(__dirname);const c=settings(process.env),api=services(c,fetch),[cmd,...args]=process.argv.slice(2);
  if(cmd==='create-wallet'){need(c,['appId','secret']);if(c.walletId)throw new Error('PRIVY_WALLET_ID is already set. Remove it first if you really want another wallet.');
   const w=await api.createWallet();console.log(`New wallet made. Add these two lines to .env:\nPRIVY_WALLET_ID=${w.id}\nWALLET_ADDRESS=${w.address}`);return}
- const checkWallet=async()=>{need(c,['appId','secret','walletId','wallet']);const w=await api.walletInfo();if(w.address!==c.wallet)throw new Error('WALLET_ADDRESS does not match the Privy wallet')};
+ const checkWallet=()=>checkAccess(c,api);
  if(cmd==='withdraw'){const[to,amount,yes]=args;await checkWallet();
   if(!ADDR.test(to||'')||!amount)throw new Error('Use: node trader.js withdraw <address> <SOL|all> --yes');
   const bal=await api.balance(),l=amount==='all'?bal-5000:Math.round(Number(amount)*LAM);
@@ -339,7 +345,7 @@ async function main(){
   s.pos.forEach(p=>console.log(`open: ${p.sym} ${((p.value/p.spent-1)*100).toFixed(1)}% ${p.mint}`));if(s.pending)console.log('pending:',s.pending.type,s.pending.sym);return}
  need(c,['jupKey']);
  if(cmd==='check'){await api.order({inputMint:SOL,outputMint:'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',amount:'10000000'});console.log('Jupiter: ok');
-  if(c.wallet||c.walletId){await checkWallet();console.log('Privy: ok\nwallet balance:',sol(await api.balance()))}else console.log('No wallet set (fine for practice).');
+  if(c.wallet||c.walletId){await checkWallet();console.log('wallet:',c.wallet,c.signer?'(private key)':'(Privy)','\nwallet balance:',sol(await api.balance()))}else console.log('No wallet set (fine for practice).');
   console.log('mode:',c.mode,'·',describe(readRules(__dirname,strategy().D)));return}
  if(cmd)throw new Error('Unknown command: '+cmd);
  const t=await launch(c,api,{log:m=>console.log(new Date().toISOString().slice(11,19),m)});await t.done}
@@ -347,16 +353,18 @@ async function main(){
 /* checks, one-copy lock, then the endless loop. Used by this file and by runner.js */
 async function launch(c,api,{log,control}){
  need(c,['jupKey']);
- if(c.real){if(!c.confirmed)throw new Error('Real trading is off. To switch it on, read REAL_TRADING.md and set REAL_TRADING_CONFIRM.');need(c,['appId','secret','walletId','wallet']);
-  const w=await api.walletInfo();if(w.address!==c.wallet)throw new Error('WALLET_ADDRESS does not match the Privy wallet')}
+ if(c.real)await checkAccess(c,api);
  const lock=path.join(__dirname,`trader-${c.mode}.lock`),pid=+(fs.existsSync(lock)&&fs.readFileSync(lock,'utf8'));
  if(pid&&pid!==process.pid){let alive=true;try{process.kill(pid,0)}catch(e){alive=e.code==='EPERM'}if(alive)throw new Error(`Another trader seems to be running (process ${pid}). If not, delete ${path.basename(lock)}.`)}
  fs.writeFileSync(lock,String(process.pid));process.on('exit',()=>{try{fs.unlinkSync(lock)}catch(e){}});if(!control)for(const s of['SIGINT','SIGTERM'])process.on(s,()=>process.exit(0));
  const trader=createTrader({c,api,feeds:require('./feeds.js'),dir:__dirname,log,control});
  log(c.real?'*** REAL TRADING: this spends real money ***':'PRACTICE: real market quotes, no money is spent');
  log(describe(trader.rules())+(c.real?'':` · practice account ${sol(trader.state().start+trader.state().total)}`));
- trader.done=(async()=>{for(;;){trader.study().catch(e=>log('could not study a loss: '+e.message));for(const step of[trader.manage,trader.scan,trader.mark])try{await step()}catch(e){log('error: '+e.message)}await sleep(500)}})();
+ let quit=false;
+ /* finishes the step in hand, then lets go, so the other mode can start */
+ trader.close=async()=>{quit=true;trader.retire();await trader.done;try{fs.unlinkSync(lock)}catch(e){}};
+ trader.done=(async()=>{while(!quit){trader.study().catch(e=>log('could not study a loss: '+e.message));for(const step of[trader.manage,trader.scan,trader.mark])if(!quit)try{await step()}catch(e){log('error: '+e.message)}await sleep(500)}})();
  return trader}
 
-module.exports={RANGE,launch,loadEnv,readRules,settings,services,createTrader,transferTx,closeTx,strategy};
+module.exports={checkAccess,need,RANGE,launch,loadEnv,readRules,settings,services,createTrader,transferTx,closeTx,strategy};
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exit(1)});

@@ -83,8 +83,9 @@ A Vercel deployment (Framework Preset **Other**) only shows the dashboard and th
 | `trader.js` | The bot: finds coins, buys and sells, keeps the records |
 | `strategy.js` | Default rules and the screening agents |
 | `learn.js` | Studies rug pulls and tightens the rules |
+| `wallet.js` | Signs trades with the bot wallet's private key |
 | `feeds.js` | Market data from GeckoTerminal, DexScreener and RugCheck |
 | `tunnel.js` | Optional https address through Cloudflare |
 | `public/index.html` | The dashboard |
 
-Never put a wallet private key, an app secret or `.env` in this repo, in the page, or in public environment variables.
+The only place for the bot wallet's private key is `.env` on your server (see REAL_TRADING.md). Never put a wallet private key, an app secret or `.env` in this repo, in the page, or in public environment variables.

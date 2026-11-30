@@ -243,7 +243,7 @@ dialog select{display:block;width:100%;margin-top:6px;background:var(--bg)}
   <h1>Agent Sandbox</h1>
   <div class="sub"><span class="lv" id="lv"></span><span id="st">connecting…</span></div>
   <span class="sp"></span><span class="chip" id="chip">READY</span><em class="bd">not connected</em>
-  <div class="ct"><button id="run" class="ib p"></button><button id="stp" class="ib" title="Stop: sell everything"></button><button id="wbtn" class="ib" title="Wallet"></button><span class="sp"></span><button id="rst" class="ib" title="Reset the practice account"></button></div>
+  <div class="ct"><button id="run" class="ib p"></button><button id="stp" class="ib" title="Stop: sell everything"></button><button id="mny" class="ib" title="Switch between practice and real money" hidden></button><button id="wbtn" class="ib" title="Wallet"></button><span class="sp"></span><button id="rst" class="ib" title="Reset the practice account"></button></div>
 </header>
 <main>
 <section class="sec sbx" id="sbx" aria-label="Agent sandbox">
@@ -629,7 +629,7 @@ function openCustomize(){DR={cfg:1};DRD=null;g('dr').classList.add('on');g('ov')
 /* optional limits: 0 means off */
 const LIM=[['maxBuys','Max buys a day',1,200,1,20,v=>v],['dayLoss','Daily loss limit',1,90,1,10,v=>'-'+v+'%']];
 const limits=()=>'<div class="cs">DAILY LIMITS (OPTIONAL)</div>'+LIM.map(([k,l,min,max,st,,f])=>{const v=cfg[k];return`<div class="sl"><div class="sh"><span>${l}</span><button class="tg${v?' on':''}" data-lim="${k}" aria-pressed="${!!v}">${v?'On':'Off'}</button></div>${v?`<div class="sh"><span class="mu">Limit</span><b id="sv-${k}">${f(v)}</b></div><input type="range" aria-label="${l}" data-k="${k}" min="${min}" max="${max}" step="${st}" value="${v}" style="--p:${(v-min)/(max-min)*100}%">`:''}</div>`}).join('')+'<p class="hint">Days reset at 00:00 UTC. The loss limit only stops new buys; open positions still follow the exit rules.</p>';
-const where=()=>'<p class="hint" style="margin-top:20px">'+(REAL?'With real money, changes from this page work only if your server allows it (see REAL_TRADING.md).':'Changes are saved to your server and used by the bot automatically.')+'</p>';
+const where=()=>'<p class="hint" style="margin-top:20px">'+(REAL?'Changes are saved to your server and apply to real money straight away.':'Changes are saved to your server and used by the bot automatically.')+'</p>';
 document.addEventListener('click',e=>{if(!DR||!DR.cfg)return;const t=e.target.closest('[data-lim]');if(!t)return;
  const l=LIM.find(x=>x[0]===t.dataset.lim);cfg[l[0]]=cfg[l[0]]?0:l[5];renderCfg();render();SERVER.rules()});
 function renderCfg(){const el=g('dr'),y=el.scrollTop;el.innerHTML=`<div class="dh"><div><h3>Trading rules</h3><small class="mu">Applies to the next coin. Saved automatically.</small></div><button id="dx" aria-label="Close">✕</button></div>`+SL.map(sec=>`<div class="cs">${sec[0].toUpperCase()}</div>`+sec[1].map(s=>{const v=cfg[s[0]];return`<div class="sl"><div class="sh"><span>${s[1]}</span><b id="sv-${s[0]}">${s[5](v)}</b></div><input type="range" data-k="${s[0]}" min="${s[2]}" max="${s[3]}" step="${s[4]}" value="${v}" style="--p:${(v-s[2])/(s[3]-s[2])*100}%"></div>`}).join('')).join('')+limits()+where()+`<div class="dact" style="margin-top:20px"><button id="cdef" class="ib">Restore defaults</button></div>`;el.scrollTop=y}
@@ -711,7 +711,7 @@ const enable=v=>['run','stp','rst','cust'].forEach(i=>g(i).disabled=!v);
 function ask(){asked=true;dlg('Connect to your server','<p class="mu">Enter the key from your server (RUNNER_KEY in .env). It is remembered in this browser.</p><label>Key<input id="sk" type="password" autocomplete="off"></label>','Connect',()=>{key=g('sk').value.trim();try{localStorage.setItem(SK,JSON.stringify({key}))}catch(e){}asked=false;ver++;load()})}
 /* the card under the sandbox: problems and the bot's own log */
 function card(b){const el=g('trader');el.hidden=false;const old=el.querySelector('pre'),top=old?old.scrollTop:0;
- el.innerHTML=`<h2>Bot · ${b.mode==='real'?'<span class="dn">REAL MONEY</span>':'practice, no money'}</h2>`+(b.error?`<p class="dn">Not running: ${esc(b.error)}</p>`:`<p class="mu">${b.pending?'Confirming '+esc(b.pending):b.waiting?'Not buying: '+esc(b.waiting):'Looking for coins'}</p>`)+(b.locked?'<p class="dn">Real money: rule changes and Resume from this page are locked. Pause and Stop work. See REAL_TRADING.md.</p>':'')+(b.log.length?`<pre>${b.log.slice().reverse().map(esc).join('\n')}</pre>`:'');
+ el.innerHTML=`<h2>Bot · ${b.mode==='real'?'<span class="dn">REAL MONEY</span>':'practice, no money'}</h2>`+(b.error?`<p class="dn">Not running: ${esc(b.error)}</p>`:`<p class="mu">${b.pending?'Confirming '+esc(b.pending):b.waiting?'Not buying: '+esc(b.waiting):'Looking for coins'}</p>`)+(b.wallet?'<p class="mu" style="overflow-wrap:anywhere">Bot wallet: '+esc(b.wallet)+'</p>':'')+(b.log.length?`<pre>${b.log.slice().reverse().map(esc).join('\n')}</pre>`:'');
  const now=el.querySelector('pre');if(now)now.scrollTop=top}
 /* what the bot learned from rug pulls */
 function lessons(l){const el=g('lsn');el.hidden=!l;if(!l)return;
@@ -732,7 +732,7 @@ function apply(j){const first=lastCoin===null,b=j.bot,real=b.mode==='real';
  let redraw=false;if(REAL!==real){REAL=real;redraw=true}
  if(!dirty){const next={...cfg,...j.cfg};if(Object.keys(j.cfg).some(k=>cfg[k]!==j.cfg[k])||V.off.join()!==j.off.join()){cfg=next;V.off=j.off.slice();redraw=true;if(DR&&DR.cfg)renderCfg()}}
  cfg.start=S.start;if(redraw){drawStudio();NV.apply()}
- mode=j.mode;running=mode==='running';setRun();enable(true);g('rst').hidden=real;
+ mode=j.mode;running=mode==='running';setRun();enable(true);g('rst').hidden=real;g('mny').hidden=false;g('mny').textContent=real?'Switch to practice':'Switch to real money';
  const bd=document.querySelector('.bd');bd.textContent=real?'REAL MONEY':'practice · no money';bd.classList.toggle('real',real);
  const quiet=j.s&&j.s.lastOk&&j.now-j.s.lastOk>60000;
  status(b.error?'bot not running':mode!=='running'?mode:quiet?'running · no market data':'running on server',running&&!b.error);
@@ -746,6 +746,12 @@ async function load(){if(loading||!on)return;if(!key){status('enter your key');i
  catch(e){if(e.status===401){key='';status('wrong key');ask()}else status('server not reachable')}finally{loading=false}}
 async function post(path,body){if(!on)return false;ver++;try{await call(path,body);return true}catch(e){tell('Not done',e.message);return false}finally{ver++}}
 function rules(){dirty++;ver++;clearTimeout(sendT);sendT=setTimeout(async()=>{const mine=dirty;const ok=await post('/settings',{cfg,off:V.off});if(mine===dirty||!ok){dirty=0;load()}},400)}
+/* the real money button: look up the wallet first, then ask once */
+g('mny').onclick=async()=>{if(!key)return ask();const b=g('mny');
+ if(REAL){if(await post('/money',{to:'practice'})){lastCoin=lastTrade=null;load()}return}
+ b.disabled=true;try{const w=await call('/money',{to:'real',check:true});
+  dlg('Switch to real money?',`<p class="mu">The bot will start trading right away with real SOL from this wallet. You can lose all of it.</p><p style="overflow-wrap:anywhere">${esc(w.wallet)}<br><b>${esc((+w.balance).toFixed(5))} SOL</b></p>`,'Use real money',async()=>{if(await post('/money',{to:'real'})){lastCoin=lastTrade=null;load()}})}
+ catch(e){tell('Not done',e.message)}finally{b.disabled=false}};
 const setMode=async m=>{if(!key)return ask();if(await post('/mode',{mode:m}))load()};
 enable(false);
 return{rules,mode:setMode,toggle:()=>setMode(mode==='running'?'paused':'running'),

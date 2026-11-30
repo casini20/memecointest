@@ -1,6 +1,6 @@
 # Trading with real money
 
-**Warning:** this can lose all the money in the bot wallet. New meme coins can collapse in seconds, safety checks miss scams, and a bug can cost money. It has been tested only against stand-in services, never with a live Jupiter or Privy account. For your own wallet only.
+**Warning:** this can lose all the money in the bot wallet. New meme coins can collapse in seconds, safety checks miss scams, and a bug can cost money. It has been tested only against stand-in services, never with real money on a live account. For your own wallet only.
 
 The bot is `trader.js`. `runner.js` starts it (startup file: `runner.js`) and the dashboard shows its balance, charts and trades, and controls it. Set up the server first: [README.md](README.md).
 
@@ -14,29 +14,25 @@ Practice uses live quotes, including price impact, plus an assumed network fee p
 Collect at least 100 closed trades (shown on the dashboard). If practice loses money, do not go real. Practice starts with a pretend balance of 1 SOL (`PRACTICE_SOL`); **Reset** on the dashboard starts again with any amount.
 
 ## 2. Make the bot wallet
-1. Create an app at https://dashboard.privy.io and check their terms and age requirements.
-2. Add `PRIVY_APP_ID` and `PRIVY_APP_SECRET` to `.env`.
-3. `node trader.js create-wallet` and copy the two printed lines into `.env`.
-4. Send a **small** amount of SOL to that address: only what you can afford to lose.
-5. Test getting money out before trading: `node trader.js withdraw <your Phantom address> 0.001 --yes`
+1. In Phantom, add a **new account** used only by the bot. Do not use your main account.
+2. Copy that account's **private key** (account settings, Show Private Key). Not the recovery phrase: that opens all your accounts.
+3. On your server, add to `.env`: `PHANTOM_PRIVATE_KEY=...`
+4. Send a **small** amount of SOL to the new account: only what you can afford to lose.
+5. Restart the server, then run `node trader.js check`. It shows the wallet address and balance.
 
-Anyone with your app secret can empty the wallet. Never put `.env` in GitHub, a chat or a screenshot. A free shared host can read your files, so keep the balance small.
+**Anyone who can read your server's files can empty this account.** A free shared host can, so keep the balance small. Never put the key or `.env` in GitHub, a chat, a screenshot or the web page. To take money out, send it from Phantom (after Stop), or run `node trader.js withdraw <address> <SOL|all> --yes`.
 
-## 3. Switch on real trading
-```
-TRADER_MODE=real
-REAL_TRADING_CONFIRM=I CAN LOSE THIS MONEY
-```
-Restart the server. The dashboard shows **REAL MONEY**. Real trades are kept apart from practice trades. Keep the server's files on a disk that survives restarts.
+A Privy wallet still works instead: set `PRIVY_APP_ID`, `PRIVY_APP_SECRET`, run `node trader.js create-wallet`, and leave `PHANTOM_PRIVATE_KEY` out.
 
-Real trading starts as soon as the server does, unless the dashboard was left on Pause or Stop.
+## 3. Switch between practice and real money
+Press **Switch to real money** on the dashboard. It shows the wallet and its balance and asks once. Trading starts right away. The choice is remembered, so after a restart the bot **continues with real money**.
 
-### Web control with real money
-The dashboard uses plain `http://`, which can be intercepted. So in real mode the web page can **only Pause and Stop**: rule changes, Resume and Reset are refused. After a Stop or Pause, set `ALLOW_WEB_CONTROL_REAL=yes` and restart to resume from the page, or delete `runner-state.json` and restart: the bot then runs again right away. Rules set during practice stay in use (they are in `trader-settings.json`).
+To go back, press **Stop**, wait until no positions are open, then **Switch to practice**. Real and practice trades are kept apart.
 
-To go back to practice, press **Stop**, wait until no positions are open, then remove `TRADER_MODE=real` and restart. Positions left open in real mode are not watched in practice mode.
+Running `node trader.js` without the dashboard uses `TRADER_MODE=real` in `.env`.
 
-`ALLOW_WEB_CONTROL_REAL=yes` unlocks rules and Resume from the web. Anyone who gets your key could then change how your money is traded (they cannot withdraw it). Only use it if you accept that, ideally behind https.
+### Who can control it
+Anyone with your `RUNNER_KEY` can switch to real money, resume, and change the rules, and so lose the money in the bot wallet. Use a long key you use nowhere else, and only open the dashboard over `https://` (see README.md): plain `http://` can be intercepted. **Reset** is for practice only.
 
 ## Stopping
 - **Pause** on the dashboard: no new buys, open positions are still sold by the rules.
@@ -49,7 +45,7 @@ Change them on the dashboard under **Trading rules**; they reach the bot automat
 
 Defaults: 5% of equity per trade, 4 open positions, **no daily buy limit and no daily loss limit**, take profit 40%, stop loss 15%, trailing stop 10%, max hold 30 minutes. Equity means wallet SOL plus what open positions would sell for. The daily loss limit stops new buys; open positions still follow the exit rules.
 
-Learning from rug pulls is on by default and also applies with real money. It can only make buying rules stricter. It cannot be reset from the web while real rules are locked: delete `trader-learned.json` and restart. See [README.md](README.md).
+Learning from rug pulls is on by default and also applies with real money. It can only make buying rules stricter. See [README.md](README.md).
 
 ## Other settings (`.env`)
 | Name | Default | Meaning |
