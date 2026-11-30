@@ -319,7 +319,7 @@ function tween(to){const id=++twId,from=shown,t0=performance.now();(function f(t
 function render(){
  const e=equity();tween(e);
  g('nt').textContent=S.ent;g('nw').textContent=S.wins;g('nl').textContent=S.exits-S.wins;g('chip').textContent=S.chip;
- g('ck').textContent='checked '+S.n;
+ g('ck').textContent='checked '+onScreen().seen;
  g('chips').innerHTML=S.chips.map((c,i)=>`<div class="cp${c.ok?' ok':''}${i?'':' nw'}" data-id="${esc(c.id)}"><i></i><b>${esc(c.sym)}</b><small>${esc(c.txt)}</small></div>`).join('')||'<div class="cp"><i></i><small>Waiting for the first coin…</small></div>';
  g('vd').textContent=S.vd;
  g('po').textContent=S.pos.length+'/'+cfg.maxPos+(S.px&&S.pos.length?' · prices '+Math.max(0,Math.round((Date.now()-S.px)/1000))+'s ago':'');
@@ -340,6 +340,14 @@ const VD={theme:'dark',layout:'circle',style:'robot',lines:'straight',height:660
 const VK='agentdesk:view:v2';
 let V={...VD,off:[]};try{const s=JSON.parse(localStorage.getItem(VK));if(s)V={...V,...s,off:Array.isArray(s.off)?s.off:[]}}catch(e){}
 const saveV=()=>{try{localStorage.setItem(VK,JSON.stringify(V))}catch(e){}};
+/* checked coins waiting to be animated. The counters leave out whatever has not arrived on screen yet. */
+const LINE=[];
+function onScreen(){const st=S.st.map(s=>({p:s.p,f:s.f}));let seen=S.n,bought=S.ent;
+ const hold=(c,at)=>{st.forEach((s,i)=>{if(at<i+1&&(c.stop<0||i<=c.stop)){const k=c.stop===i?'f':'p';s[k]=Math.max(0,s[k]-1)}});
+  if(c.stop<0&&at<st.length+1)bought=Math.max(0,bought-1)};
+ for(const c of LINE){hold(c,0);seen--}
+ for(const x of NV.flying())hold(x.c,x.k);
+ return{st,seen:Math.max(0,seen),bought}}
 const NV=(()=>{
 const cv=g('nv'),cx=cv.getContext('2d'),tip=g('nvt'),RM=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion:reduce)').matches;
 let W=0,H=0,R0=22,T=0,hov=null,drag=null,down=null,C={};
@@ -362,7 +370,7 @@ const ripple=(x,y,max,w)=>{if(V.fx&&!RM)RP.push({x,y,r:R0,max,l:1,w:w||1})};
 const text=(x,y,s)=>{if(V.fx&&W>=640)TX.splice(0,TX.length,{x,y,s,l:1})};
 const short=s=>{s=String(s);const m=W<640?22:34;return s.length>m?s.slice(0,m-1)+'…':s};
 const off=n=>n.ag&&V.off.includes(n.ag.k);
-const sub=n=>n.ag?(off(n)?'off':`${S.st[n.i].p} ✓  ${S.st[n.i].f} ✕`):n.id==='in'?S.n+' seen':n.id==='core'?S.ent+' bought':n.id==='exit'?S.exits+' exits':n.id==='watch'?(S.pos.length?'checking '+S.pos.length+(S.pos.length>1?' coins':' coin'):'no coins'):S.closed.length+' closed';
+const sub=n=>n.ag?(off(n)?'off':(s=>`${s.p} ✓  ${s.f} ✕`)(onScreen().st[n.i])):n.id==='in'?onScreen().seen+' seen':n.id==='core'?onScreen().bought+' bought':n.id==='exit'?S.exits+' exits':n.id==='watch'?(S.pos.length?'checking '+S.pos.length+(S.pos.length>1?' coins':' coin'):'no coins'):S.closed.length+' closed';
 const mode=()=>W<640?'s':W<1000?'m':'l';
 function defaults(){const P={},m=mode(),seq=['in',...AGENTS.map((_,i)=>'a'+i),'core'],w=W||1,h=H||1;
  if(V.layout==='circle'){const s=m==='s',cy=s?.4:.485,R=Math.max(90,s?Math.min(w*.37,h*.23):Math.min((h-170)/1.85,w<1200?w*.235:w*.34));
@@ -416,11 +424,11 @@ function nodes(t){const hn=hov&&hov.t==='node'?hov.n:null;N.forEach(n=>{const co
  else{shape(cx,x,y,R);cx.fillStyle=C.body;cx.fill();cx.lineWidth=st||hi?3:1.8;cx.strokeStyle=ring;cx.stroke();cx.fillStyle=C.fg;cx.textAlign='center';cx.textBaseline='middle';cx.font=font(600,R*(n.glyph.length>1?.6:.76),true);cx.fillText(st===-1?'✕':n.glyph,x,y+1);cx.textBaseline='alphabetic'}
  let ty=y+R*(core?2.15:1.45)+(core?22:17);const small=W<640;cx.textAlign='center';cx.lineJoin='round';cx.lineWidth=5;cx.strokeStyle=C.bg;
  if(V.labels){const s=(core?(small?11:13):small?9.5:11.5),name=(core?'Decision maker':n.name).replace(/\b\w/g,m=>m.toUpperCase());cx.font=font(600,s);cx.strokeText(name,x,ty);cx.fillStyle=C.fg;cx.fillText(name,x,ty);ty+=small?13:16}
- if(V.stats){cx.font=font(400,small?9.5:11,true);cx.strokeText(sub(n),x,ty);cx.fillStyle=rgba(.6);cx.fillText(sub(n),x,ty);if(n.ag&&!dis&&!small){const s=S.st[n.i],tot=s.p+s.f;if(tot){cx.fillStyle=hexa(C.dn,.6);cx.fillRect(x-22,ty+7,44,3);cx.fillStyle=C.up;cx.fillRect(x-22,ty+7,44*s.p/tot,3)}}}
+ if(V.stats){cx.font=font(400,small?9.5:11,true);cx.strokeText(sub(n),x,ty);cx.fillStyle=rgba(.6);cx.fillText(sub(n),x,ty);if(n.ag&&!dis&&!small){const s=onScreen().st[n.i],tot=s.p+s.f;if(tot){cx.fillStyle=hexa(C.dn,.6);cx.fillRect(x-22,ty+7,44,3);cx.fillStyle=C.up;cx.fillRect(x-22,ty+7,44*s.p/tot,3)}}}
  cx.globalAlpha=1;HIT.push({x,y,r:R*1.7,t:'node',n})})}
 function bubble(t){if(!say||!V.bubbles)return;const age=t-say.t;if(age>2200){say=null;return}const n=say.n;cx.font=font(400,11,true);const w=cx.measureText(say.s).width+22;
  const bx=clamp(n.x,w/2+6,W-w/2-6);let y=n.y-R0*2.2-14;if(y<18)y=n.y+R0*1.5+54;cx.globalAlpha=clamp((2200-age)/400,0,1);cx.fillStyle=C.body;cx.strokeStyle=C.dn;cx.lineWidth=1.2;rr(cx,bx-w/2,y-13,w,26,13);cx.fill();cx.stroke();cx.fillStyle=C.fg;cx.textAlign='center';cx.fillText(say.s,bx,y+4);cx.globalAlpha=1}
-function flights(t){for(let i=FL.length-1;i>=0;i--){const f=FL[i];if(t<f.t0)continue;const el=t-f.t0,m=f.P.length-1,k=Math.min(m,Math.floor(el/f.sd));while(f.k<k){f.k++;arrive(f,f.P[f.k])}
+function flights(t){for(let i=FL.length-1;i>=0;i--){const f=FL[i];if(t<f.t0)continue;const el=t-f.t0,m=f.P.length-1,k=Math.min(m,Math.floor(el/f.sd));while(f.k<k){f.k++;arrive(f,f.P[f.k]);g('ck').textContent='checked '+onScreen().seen}
  if(f.k>=m){FL.splice(i,1);continue}
  const e=f.E[f.k],u=ease(clamp((el-f.k*f.sd)/f.sd,0,1)),[x,y]=bz(e,u);e.g=1;f.tr.push([x,y]);if(f.tr.length>12)f.tr.shift();
  if(V.fx)f.tr.forEach((p,j)=>{cx.fillStyle=hexa('#f5bd4f',j/f.tr.length*.5);cx.beginPath();cx.arc(p[0],p[1],1+j*.2,0,6.283);cx.fill()});
@@ -472,10 +480,11 @@ return{
   cv.addEventListener('pointercancel',()=>{drag=null;down=null});cv.addEventListener('pointerleave',()=>{hov=null;tip.style.opacity=0});
   requestAnimationFrame(frame)},
  apply,
- fire(stop,sym,why){const now=performance.now(),start=Math.max(now,nextStart);if(start-now>3000)return;nextStart=start+(RM?0:260); /* one after another, several on the ring at once */
+ flying:()=>FL,
+ fire(c){const{stop,sym,why}=c,now=performance.now(),start=Math.max(now,nextStart);if(start-now>3000)return;nextStart=start+(RM?0:260); /* one after another, several on the ring at once */
   const ok=stop<0,P=[by.in];for(let i=0;i<AGENTS.length&&(ok||i<=stop);i++)P.push(by['a'+i]);if(ok)P.push(by.core);
   const E2=[];for(let i=0;i<P.length-1;i++)E2.push(E.find(e=>!e.x&&e.a===P[i]&&e.b===P[i+1]));
-  if(FL.length>=14)FL.shift();FL.push({P,E:E2,k:0,t0:start,sd:RM?20:V.hop,sym,stop,why:why||'',tr:[]})},
+  if(FL.length>=14)FL.shift();FL.push({c,P,E:E2,k:0,t0:start,sd:RM?20:V.hop,sym,stop,why:why||'',tr:[]})},
  close(c){const n=by.exit;ripple(n.x,n.y,R0*2,c.pnl>0?2:1);text(n.x,n.y-R0-12,sg(c.pnl))},
  resetLayout(){try{const all=loadL();delete all[key()];localStorage.setItem(LK,JSON.stringify(all))}catch(e){}layout()},node:id=>by[id],
  avatar(c,glyph){const x=c.getContext('2d'),w=c.width,n=N.find(n=>n.glyph===glyph);x.clearRect(0,0,w,w);robot(x,w/2,w*.54,w*.25,n?colOf(n):EXTRA.core,glyph,0,0,0)}
@@ -610,9 +619,9 @@ function setRun(){g('run').innerHTML=(running?IC.pause:IC.play)+'<span>'+(runnin
 const ABOUT={S:'Watches the feeds for brand-new pairs and ignores anything older than 30 minutes.',R:'Checks that mint and freeze authority are gone, the liquidity is locked or burned, and that people can actually sell.',D:'Looks at the dev wallet: how much it holds, how much insiders hold and how old the wallet is.',L:'Makes sure there is enough liquidity to get out again.',H:'Stops coins where a few wallets hold much of the supply, or hardly anyone holds it.',V:'Wants a volume spike: the last 5 minutes should be busier than the hourly average.',A:'Scores buy pressure, volume and liquidity and wants a high enough score.',K:'Enforces the position and daily limits, the cash check, price impact and that the coin can be sold again before anything is bought.',I:'Brings in new coins from the GeckoTerminal and DexScreener feeds.',C:'Coins that pass every agent are bought here through Jupiter: pretend money in practice mode, your wallet in real mode.',X:'Closes positions on falling pool liquidity, take profit, stop loss, trailing stop or the time limit.',W:'One watcher per open position keeps asking Jupiter what it would sell for.',B:'Every closed trade is saved here as a note you can click.'};
 const RULES={S:()=>['Pair age 30 minutes or less'],R:()=>['Mint and freeze authority renounced','No RugCheck danger flags','LP locked or burned at least '+cfg.minLp+'%','Not "buys but zero sells"','At most '+cfg.maxWarns+' RugCheck warnings'],D:()=>['Creator never rugged the bot before','At most '+cfg.maxInsiders+' linked insider wallets','Dev holds at most '+cfg.maxDev+'%','Insiders hold at most '+cfg.maxInsPct+'%','Dev wallet at least '+cfg.minDevAge+' days old (if known)'],L:()=>['Liquidity at least $'+fm(cfg.minLiq)],H:()=>['Top-10 holders at most '+cfg.maxTop10+'%','No single holder above '+cfg.maxTop1+'%','At least '+cfg.minHolders+' holders (if known)'],V:()=>['5m volume at least x'+cfg.minVol+' the hourly average'],A:()=>['Analyst score at least '+cfg.minScore],K:()=>['At most '+cfg.maxPos+' open positions','Position size '+cfg.sizePct+'% of equity',cfg.maxBuys?'At most '+cfg.maxBuys+' buys a day':'No limit on buys a day',cfg.dayLoss?'No new buys after losing '+cfg.dayLoss+'% in a day':'No daily loss limit','Price impact and sell-back check on the Jupiter quote'],X:()=>[cfg.liqDrop?'Sell when pool liquidity falls '+cfg.liqDrop+'%':'Liquidity guard off','Take profit +'+cfg.tp+'%','Stop loss -'+cfg.sl+'%','Trailing stop '+cfg.trail+'%','Max hold '+cfg.hold+' min']};
 function openNode(id){DR={node:id};DRD=null;g('dr').classList.add('on');g('ov').classList.add('on');renderDr()}
-function renderNode(id){const el=g('dr'),y=el.scrollTop,n=NV.node(id),ag=n.ag,s=ag?S.st[n.i]:null,tot=s?s.p+s.f:0,k=ag?ag.k:{in:'I',core:'C',exit:'X',watch:'W',vault:'B'}[id];
+function renderNode(id){const el=g('dr'),y=el.scrollTop,n=NV.node(id),ag=n.ag,now=onScreen(),s=ag?{...S.st[n.i],...now.st[n.i]}:null,tot=s?s.p+s.f:0,k=ag?ag.k:{in:'I',core:'C',exit:'X',watch:'W',vault:'B'}[id];
  const wr=S.closed.length?Math.round(S.closed.filter(x=>x.pnl>0).length/S.closed.length*100)+'%':'–';
- const stats=ag?[['Passed',s.p],['Stopped',s.f],['Pass rate',tot?Math.round(s.p/tot*100)+'%':'–']]:id==='in'?[['Coins seen',S.n],['Queued',S.queued]]:id==='core'?[['Buys',S.ent],['Open now',S.pos.length]]:id==='exit'?[['Exits',S.exits],['Realised',sg(S.real)]]:id==='watch'?[['Watching',S.pos.length],['Price age',S.px&&S.pos.length?Math.round((Date.now()-S.px)/1000)+'s':'–']]:[['Notes',S.closed.length],['Win rate',wr]];
+ const stats=ag?[['Passed',s.p],['Stopped',s.f],['Pass rate',tot?Math.round(s.p/tot*100)+'%':'–']]:id==='in'?[['Coins seen',now.seen],['Queued',S.queued]]:id==='core'?[['Buys',now.bought],['Open now',S.pos.length]]:id==='exit'?[['Exits',S.exits],['Realised',sg(S.real)]]:id==='watch'?[['Watching',S.pos.length],['Price age',S.px&&S.pos.length?Math.round((Date.now()-S.px)/1000)+'s':'–']]:[['Notes',S.closed.length],['Win rate',wr]];
  el.innerHTML=`<div class="dh"><div style="display:flex;gap:14px;align-items:center"><canvas id="avc" class="avc" width="84" height="84"></canvas><div><h3>${esc(n.name)}</h3><small class="mu">${ag?'agent '+(n.i+1)+' of '+AGENTS.length+(V.off.includes(ag.k)?' · switched off':''):'network node'}</small></div></div><button id="dx" aria-label="Close">✕</button></div><p class="mu" style="margin:12px 0">${ABOUT[k]}</p><div class="dg">${stats.map(x=>`<div><small>${x[0]}</small><b>${x[1]}</b></div>`).join('')}</div>${RULES[k]?'<h4>RULES (LIVE SETTINGS)</h4>'+RULES[k]().map(r=>`<div class="ck"><span class="up">•</span><b>${r}</b><span></span></div>`).join(''):''}${s&&s.h&&s.h.length?'<h4>RECENT DECISIONS</h4>'+s.h.map(h=>`<div class="ck" data-id="${esc(h.id)}" style="cursor:pointer"><span class="${h.ok?'up':'dn'}">${h.ok?'✓':'✕'}</span><b>${esc(h.s)}</b><small class="mu">${esc(h.n)}</small></div>`).join(''):''}`;
  NV.avatar(g('avc'),n.glyph);el.scrollTop=y}
 const SL=[['Entry filters',[['minLiq','Min liquidity',5000,100000,1000,v=>'$'+fm(v)],['maxTop10','Max top-10 holders',10,80,1,v=>v+'%'],['minVol','Min volume spike',1,10,.5,v=>'x'+v],['minScore','Min analyst score',20,95,1,v=>v],['minHolders','Min holders',0,1000,25,v=>v]]],['Rug and dev safety',[['minLp','Min LP locked or burned',0,100,5,v=>v+'%'],['maxDev','Max dev holding',0,30,1,v=>v+'%'],['maxInsPct','Max insider supply',0,60,1,v=>v+'%'],['minDevAge','Min dev wallet age',0,30,1,v=>v+'d'],['maxTop1','Max single holder',1,50,1,v=>v+'%'],['maxInsiders','Max linked insider wallets',0,200,1,v=>v],['maxWarns','Max RugCheck warnings',0,6,1,v=>v],['liqDrop','Sell when liquidity falls (0 = off)',0,80,5,v=>v?v+'%':'off']]],['Trading',[['sizePct','Per trade (of equity)',1,50,1,v=>v+'%'],['maxPos','Max open positions',1,12,1,v=>v],['tp','Take profit',5,200,5,v=>'+'+v+'%'],['sl','Stop loss',3,50,1,v=>'-'+v+'%'],['trail','Trailing stop',3,40,1,v=>v+'%'],['hold','Max hold',1,120,1,v=>v+' min']]]];
@@ -716,8 +725,7 @@ function lessons(l){const el=g('lsn');el.hidden=!l;if(!l)return;
 g('lsn').addEventListener('click',e=>{if(e.target.closest('#lon')){cfg.learn=cfg.learn?0:1;rules();return}
  if(e.target.closest('#lfg'))dlg('Forget all lessons?','<p class="mu">Learned limits and blocked creator wallets are erased. Your own trading rules stay.</p>','Forget',async()=>{if(await post('/forget',{}))load()})});
 /* coins arrive in groups: show them one at a time, faster when more are waiting */
-const line=[];
-(function drip(){const c=document.hidden?(line.length=0,null):line.shift();if(c)NV.fire(c.stop,c.sym,c.why);setTimeout(drip,c?Math.max(300,Math.min(1500,6000/(line.length+1))):200)})();
+(function drip(){const c=document.hidden?(LINE.length=0,null):LINE.shift();if(c)NV.fire(c);setTimeout(drip,c?Math.max(300,Math.min(1500,6000/(LINE.length+1))):200)})();
 function apply(j){const first=lastCoin===null,b=j.bot,real=b.mode==='real';
  for(const k in j.tok||{})TOK[k]=Object.assign(TOK[k]||{},j.tok[k]);
  S=Object.assign(fresh(),j.s||{chip:'NOT RUNNING',vd:b.error||'the bot is starting…'});S.pos.forEach(p=>{p.t=TOK[p.t.id]=TOK[p.t.id]||p.t});
@@ -730,7 +738,7 @@ function apply(j){const first=lastCoin===null,b=j.bot,real=b.mode==='real';
  status(b.error?'bot not running':mode!=='running'?mode:quiet?'running · no market data':'running on server',running&&!b.error);
  /* send every coin checked since the last refresh through the robots (not a backlog from a hidden tab) */
  const newest=S.recent.length?S.recent[S.recent.length-1].n:0;
- if(!first&&!document.hidden)line.push(...S.recent.filter(c=>c.n>lastCoin));if(line.length>30)line.splice(0,line.length-30);lastCoin=newest;
+ if(!first&&!document.hidden)LINE.push(...S.recent.filter(c=>c.n>lastCoin));if(LINE.length>30)LINE.splice(0,LINE.length-30);lastCoin=newest;
  const x=S.closed[0],tid=x?x.id+x.at:'';if(lastTrade!==null&&x&&tid!==lastTrade)NV.close(x);lastTrade=tid;
  if(first)shown=equity();card(b);lessons(j.s&&j.s.learned);render();if(DR)renderDr()}
 async function load(){if(loading||!on)return;if(!key){status('enter your key');if(!asked&&!g('dlg').open)ask();return}loading=true;const at=ver;
