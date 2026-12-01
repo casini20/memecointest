@@ -230,6 +230,12 @@ dialog select{display:block;width:100%;margin-top:6px;background:var(--bg)}
 .ls{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--ln);font-size:13px}
 .le{padding:10px 0;border-top:1px solid var(--ln);font-size:13px;cursor:pointer;overflow-wrap:anywhere}.le small{margin-left:8px;font-size:11px}.le p{margin:4px 0 0}.lsn>p{font-size:13px}
 .trader h2{margin:0 0 6px;font-size:15px;font-weight:600}.trader p{margin:4px 0}.trader pre{margin:12px 0 0;max-height:150px;overflow:auto;white-space:pre-wrap;word-break:break-word;font:11.5px "IBM Plex Mono",monospace;color:var(--mu)}
+.stage{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:stretch}
+.trader{display:flex;flex-direction:column}.trader pre span{display:block;padding:5px 0 5px 9ch;text-indent:-9ch;border-top:1px solid var(--ln)}
+/* wide screens: the bot's log sits to the right of the sandbox and is as tall as the sandbox */
+@media(min-width:1101px){.stage:has(>.trader:not([hidden])){grid-template-columns:minmax(0,1fr) clamp(320px,26vw,440px)}.trader pre{flex:1 1 0;min-height:160px;max-height:none}}
+@media(max-width:1100px){.trader pre{max-height:240px}}
+@media(max-width:640px){.stage{gap:10px}}
 .bd.real{color:var(--dn);border-color:var(--dn)}.ct button:disabled{opacity:.4;cursor:default}
 @media(max-width:480px){.pnl .pt,.pnl .pt:first-child{padding-left:10px;padding-right:10px}.pt b{font-size:13.5px;letter-spacing:-.04em}.rt b.big{font-size:15px}}
 .cur{margin-top:16px}.cur button{padding:7px 14px;font-size:12px;white-space:nowrap}
@@ -246,6 +252,7 @@ dialog select{display:block;width:100%;margin-top:6px;background:var(--bg)}
   <div class="ct"><button id="run" class="ib p"></button><button id="stp" class="ib" title="Stop: sell everything"></button><button id="mny" class="ib" title="Switch between practice and real money" hidden></button><button id="wbtn" class="ib" title="Wallet"></button><span class="sp"></span><button id="rst" class="ib" title="Reset the practice account"></button></div>
 </header>
 <main>
+<div class="stage">
 <section class="sec sbx" id="sbx" aria-label="Agent sandbox">
   <div class="sbh">
     <p class="ey"><span>Sandbox</span><span id="ck"></span></p><span class="sp"></span>
@@ -257,7 +264,7 @@ dialog select{display:block;width:100%;margin-top:6px;background:var(--bg)}
   <div class="sbf"><div class="vd" id="vd">waiting for the first token…</div><div class="cap">Coins go clockwise through robots 1 → 8. If all agree, the decision maker in the middle buys.</div></div>
 </section>
 <section class="sec trader" id="trader" hidden></section>
-<section class="sec lsn" id="lsn" hidden></section>
+</div>
 <div class="duo">
 <section class="sec stats" aria-label="Account overview">
   <div class="hero"><span class="lbl">Balance</span><b id="bal">0.0000 SOL</b>
@@ -285,6 +292,7 @@ dialog select{display:block;width:100%;margin-top:6px;background:var(--bg)}
   <div class="pfx" id="pfx"></div>
 </section>
 </div>
+<section class="sec lsn" id="lsn" hidden></section>
 </main>
 <p class="note"></p>
 <dialog id="dlg"><div id="dlgb"></div></dialog>
@@ -723,9 +731,9 @@ const status=(t,live)=>{g('st').textContent=t;g('lv').style.animationPlayState=l
 const tell=(title,text)=>dlg(title,'<p class="mu">'+esc(text)+'</p>','OK',()=>{});
 const enable=v=>['run','stp','rst','cust'].forEach(i=>g(i).disabled=!v);
 function ask(){asked=true;dlg('Connect to your server','<p class="mu">Enter the key from your server (RUNNER_KEY in .env). It is remembered in this browser.</p><label>Key<input id="sk" type="password" autocomplete="off"></label>','Connect',()=>{key=g('sk').value.trim();try{localStorage.setItem(SK,JSON.stringify({key}))}catch(e){}asked=false;ver++;load()})}
-/* the card under the sandbox: problems and the bot's own log */
+/* the card beside the sandbox (under it on narrow screens): problems and the bot's own log */
 function card(b){const el=g('trader');el.hidden=false;const old=el.querySelector('pre'),top=old?old.scrollTop:0;
- el.innerHTML=`<h2>Bot · ${b.mode==='real'?'<span class="dn">REAL MONEY</span>':'practice, no money'}</h2>`+(b.error?`<p class="dn">Not running: ${esc(b.error)}</p>`:`<p class="mu">${b.pending?'Confirming '+esc(b.pending):b.waiting?'Not buying: '+esc(b.waiting):'Looking for coins'}</p>`)+(b.wallet?'<p class="mu" style="overflow-wrap:anywhere">Bot wallet: '+esc(b.wallet)+'</p>':'')+(b.log.length?`<pre>${b.log.slice().reverse().map(esc).join('\n')}</pre>`:'');
+ el.innerHTML=`<h2>Bot · ${b.mode==='real'?'<span class="dn">REAL MONEY</span>':'practice, no money'}</h2>`+(b.error?`<p class="dn">Not running: ${esc(b.error)}</p>`:`<p class="mu">${b.pending?'Confirming '+esc(b.pending):b.waiting?'Not buying: '+esc(b.waiting):'Looking for coins'}</p>`)+(b.wallet?'<p class="mu" style="overflow-wrap:anywhere">Bot wallet: '+esc(b.wallet)+'</p>':'')+(b.log.length?`<pre>${b.log.slice().reverse().map(l=>'<span>'+esc(l)+'</span>').join('')}</pre>`:'');
  const now=el.querySelector('pre');if(now)now.scrollTop=top}
 /* what the bot learned from rug pulls */
 function lessons(l){const el=g('lsn');el.hidden=!l;if(!l)return;
