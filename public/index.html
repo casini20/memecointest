@@ -221,13 +221,15 @@ dialog select{display:block;width:100%;margin-top:6px;background:var(--bg)}
 @media(max-width:960px){.trd .rtl{min-height:0;max-height:440px}}
 @media(max-width:640px){.pfw{height:230px;margin-left:14px;margin-right:14px}.pfh,.pfx{padding-left:14px;padding-right:14px}.pfg>div{padding:12px 14px}.pfg b{font-size:18px}.pfc,.pfc .seg{width:100%}.perf .seg button{padding:7px 4px}}
 /* wallet */
-#wbtn.on{border-color:var(--up);background:transparent;color:var(--tx)}#wbtn.on:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--up)}#wbtn.on svg{display:none}
+#wlt.real{border-color:var(--dn)}#wlt.real:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--dn)}
+.wc{border:1px solid var(--ln2);border-radius:12px;padding:12px 14px;margin:10px 0}.wc.on{border-color:var(--up)}.wh{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.wh b{font-weight:500;font-size:15px}.wh .act{margin-left:auto;font-size:11px;color:var(--up)}.wm{font:12px "IBM Plex Mono",monospace;color:var(--mu);overflow-wrap:anywhere;margin:6px 0 0}.wm b{color:var(--tx);font-weight:500}.wc .dact{margin-top:10px;justify-content:flex-start;flex-wrap:wrap}.wc .dact button{padding:6px 12px;font-size:12px}
+#wlt.on{border-color:var(--up);background:transparent;color:var(--tx)}#wlt.on:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--up)}#wlt.on svg{display:none}
 .wl{display:flex;flex-direction:column;gap:8px;margin-top:16px}.wl button,.wl a{display:flex;justify-content:center;align-items:center;height:44px;border:1px solid var(--ln2);border-radius:10px;color:var(--tx);text-decoration:none;font-weight:500}.wl a:hover{border-color:var(--tx)}
 .wad{font:400 12px "IBM Plex Mono",monospace;word-break:break-all;border:1px solid var(--ln2);border-radius:10px;padding:10px 12px;margin:12px 0}
 .wbal{font-weight:300;font-size:36px;display:block;margin-top:4px}
 #wdl .dact{flex-wrap:wrap}#wdl .dact button,.dact a{white-space:nowrap}
 .dact a{margin-right:auto;align-self:center;color:var(--tx);font-size:13px}
-@media(max-width:640px){.ct #wbtn.on span{display:inline}}
+@media(max-width:640px){.ct #wlt span{display:inline;max-width:104px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 /* server */
 .lsn h4{margin:18px 0 4px;font:500 10.5px "IBM Plex Mono",monospace;color:var(--mu);letter-spacing:.08em}
 .ls{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--ln);font-size:13px}
@@ -252,7 +254,7 @@ dialog select{display:block;width:100%;margin-top:6px;background:var(--bg)}
   <h1>Agent Sandbox</h1>
   <div class="sub"><span class="lv" id="lv"></span><span id="st">connecting…</span></div>
   <span class="sp"></span><span class="chip" id="chip">READY</span><em class="bd">not connected</em>
-  <div class="ct"><button id="run" class="ib p"></button><button id="stp" class="ib" title="Stop: sell everything"></button><button id="mny" class="ib" title="Switch between practice and real money" hidden></button><button id="wbtn" class="ib" title="Wallet"></button><span class="sp"></span><button id="rst" class="ib" title="Reset the practice account"></button></div>
+  <div class="ct"><button id="run" class="ib p"></button><button id="stp" class="ib" title="Stop: sell everything"></button><button id="wlt" class="ib" title="Wallets"></button><span class="sp"></span><button id="rst" class="ib" title="Reset the practice account"></button></div>
 </header>
 <main>
 <div class="stage">
@@ -824,7 +826,7 @@ let cur=null,addr='',sol=null,balErr=false,msg='',pending=false;const hooked=new
 const store=v=>{try{v?localStorage.setItem(WK,v):localStorage.removeItem(WK)}catch(e){}};
 const short=()=>addr.slice(0,4)+'…'+addr.slice(-4);
 const key=r=>{const k=(r&&r.publicKey)||(cur&&cur.p.publicKey),s=k?String(k):'';return ADDR.test(s)?s:''};
-function button(){const b=g('wbtn');b.classList.toggle('on',!!addr);b.title=addr?cur.name+' connected':'Connect wallet';b.setAttribute('aria-label',b.title);
+function button(){const b=g('wlt');if(b.dataset.srv)return;b.classList.toggle('on',!!addr);b.title=addr?cur.name+' connected':'Connect wallet';b.setAttribute('aria-label',b.title);
  b.innerHTML='<svg viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h11v4M4 7v10a2 2 0 0 0 2 2h14V9H6a2 2 0 0 1-2-2zM16 14h.01"/></svg><span>'+(addr?short():'Connect wallet')+'</span>'}
 const shown=()=>g('dlg').open&&!!g('wdl');
 async function balance(){const a=addr;if(!a)return;try{const r=await jf('/api/balance?a='+a),j=await r.json();if(a!==addr)return;if(!r.ok||typeof j.sol!=='number')throw 0;sol=j.sol;balErr=false}catch(e){if(a!==addr)return;balErr=true}if(shown())paint()}
@@ -845,12 +847,13 @@ function paint(){const el=g('dlgb');
   el.innerHTML=`<div id="wdl"><h3>Connect wallet</h3><p class="mu">The dashboard only reads your address and balance. It never asks for your recovery phrase or private key, and never asks you to sign a transaction.</p>${help}${msg?`<p class="dn">${msg}</p>`:''}<div class="wl">${found.map(w=>`<button data-w="${w[0]}">${w[1]}</button>`).join('')}${secure&&!found.length?`<a href="https://phantom.com/download" target="_blank" rel="noopener">Get Phantom ↗</a><a href="https://phantom.com/ul/browse/${here}?ref=${from}">Open in the Phantom app</a>`:''}</div><div class="dact"><button id="wx">Close</button></div></div>`;
   el.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{b.textContent='Check your wallet…';connect(b.dataset.w)})}
  g('wx').onclick=()=>{const d=g('dlg');d.close?d.close():d.removeAttribute('open')}}
-g('wbtn').onclick=()=>{msg='';paint();const d=g('dlg');d.showModal?d.showModal():d.setAttribute('open','');if(addr)balance()};
+const open=()=>{msg='';paint();const d=g('dlg');d.showModal?d.showModal():d.setAttribute('open','');if(addr)balance()};
+g('wlt').onclick=open;
 button();
 /* reconnect without a popup if Phantom already trusts this page */
 const again=()=>{let id='';try{id=localStorage.getItem(WK)}catch(e){}if(id==='phantom'&&!addr)connect(id,true)};
 document.readyState==='complete'?again():addEventListener('load',again);
-return{connect}})();
+return{connect,open}})();
 /* ---- balance in SOL or money, with a small calculator. Display only: the bot always works in SOL ---- */
 (()=>{
 const MK='agentdesk:currency';let O={show:'sol',money:'eur'},rate=null,at=0,last='cvs';
@@ -906,8 +909,8 @@ function apply(j){const first=lastCoin===null,b=j.bot,real=b.mode==='real';
  let redraw=false;if(REAL!==real){REAL=real;redraw=true}
  if(!dirty){const next={...cfg,...j.cfg};if(Object.keys(j.cfg).some(k=>cfg[k]!==j.cfg[k])||V.off.join()!==j.off.join()){cfg=next;V.off=j.off.slice();redraw=true;if(DR&&DR.cfg)renderCfg()}}
  cfg.start=S.start;if(redraw){drawStudio();NV.apply()}
- mode=j.mode;running=mode==='running';setRun();enable(true);g('rst').hidden=real;g('mny').hidden=false;g('mny').textContent=real?'Switch to practice':'Switch to real money';
- const bd=document.querySelector('.bd');bd.textContent=real?'REAL MONEY':'practice · no money';bd.classList.toggle('real',real);
+ mode=j.mode;running=mode==='running';setRun();enable(true);g('rst').hidden=real;const wl=j.wal||{type:real?'real':'prop',name:real?'Real money':'Prop wallet'},wb=g('wlt');wb.classList.toggle('real',real);wb.classList.toggle('on',false);wb.title='Wallet: '+wl.name+' (click to change)';wb.setAttribute('aria-label',wb.title);wb.innerHTML='<svg viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h11v4M4 7v10a2 2 0 0 0 2 2h14V9H6a2 2 0 0 1-2-2zM16 14h.01"/></svg><span>'+esc(wl.name)+' ▾</span>';
+ const bd=document.querySelector('.bd');bd.textContent=real?'REAL MONEY':'prop · no money';bd.classList.toggle('real',real);
  const quiet=j.s&&j.s.lastOk&&j.now-j.s.lastOk>60000;
  status(b.error?'bot not running':mode!=='running'?mode:quiet?'running · no market data':'running on server',running&&!b.error);
  const x=S.closed[0],tid=x?x.id+x.at:'';if(lastTrade!==null&&x&&tid!==lastTrade)NV.close(x);lastTrade=tid;
@@ -917,12 +920,45 @@ async function load(){if(loading||!on)return;if(!key){status('enter your key');i
  catch(e){if(e.status===401){key='';status('wrong key');ask()}else status('server not reachable')}finally{loading=false}}
 async function post(path,body){if(!on)return false;ver++;try{await call(path,body);return true}catch(e){tell('Not done',e.message);return false}finally{ver++}}
 function rules(){dirty++;ver++;clearTimeout(sendT);sendT=setTimeout(async()=>{const mine=dirty;const ok=await post('/settings',{cfg,off:V.off});if(mine===dirty||!ok){dirty=0;load()}},400)}
-/* the real money button: look up the wallet first, then ask once */
-g('mny').onclick=async()=>{if(!key)return ask();const b=g('mny');
- if(REAL){if(await post('/money',{to:'practice'})){lastCoin=lastTrade=null;load()}return}
- b.disabled=true;try{const w=await call('/money',{to:'real',check:true});
-  dlg('Switch to real money?',`<p class="mu">The bot will start trading right away with real SOL from this wallet. You can lose all of it.</p><p style="overflow-wrap:anywhere">${esc(w.wallet)}<br><b>${esc((+w.balance).toFixed(5))} SOL</b></p>`,'Use real money',async()=>{if(await post('/money',{to:'real'})){lastCoin=lastTrade=null;load()}})}
- catch(e){tell('Not done',e.message)}finally{b.disabled=false}};
+/* ---- wallets: your real (Phantom) wallet and any number of prop-money wallets ---- */
+let WL=null,wview='list',wtype='prop',werr='',wbusy=false;
+const solf=n=>n==null?'unknown':(+n).toLocaleString('en-US',{maximumFractionDigits:4})+' SOL',shortA=a=>a?a.slice(0,4)+'…'+a.slice(-4):'';
+const showDlg=()=>{const d=g('dlg');if(!d.open)d.showModal?d.showModal():d.setAttribute('open','')},closeDlg=()=>{const d=g('dlg');d.close?d.close():d.removeAttribute('open')};
+function openWallets(){if(!key)return ask();wview='list';werr='';showDlg();wpaint();wfetch()}
+async function wfetch(){try{WL=await call('/wallets');werr=''}catch(e){werr=e.message}if(g('wmg'))wpaint()}
+const after=()=>{lastCoin=lastTrade=null;load()};
+function wcard(w,act){const on=w.id===act;
+ if(w.type==='real')return`<div class="wc${on?' on':''}"><div class="wh"><b>Real money</b><span class="bd real">REAL</span>${on?'<span class="act">● In use</span>':''}</div>
+  ${w.address?`<div class="wm">Phantom account ${esc(shortA(w.address))} · <b>${esc(solf(w.bal))}</b></div>`:''}${w.note?`<p class="mu" style="margin:6px 0">${esc(w.note)}</p>`:''}
+  <div class="dact">${w.ready&&!on?`<button data-use="real" class="p">Use real money</button>`:''}<button data-view="1">Connect Phantom (view only)</button></div></div>`;
+ return`<div class="wc${on?' on':''}"><div class="wh"><b>${esc(w.name)}</b><span class="bd">PROP</span>${on?'<span class="act">● In use</span>':''}</div>
+  <div class="wm">Balance <b>${esc(solf(w.bal))}</b> · started with ${esc(solf(w.start))}</div>
+  <div class="dact">${on?'':`<button data-use="${w.id}" class="p">Use</button>`}<button data-ren="${w.id}" data-nm="${esc(w.name)}">Rename</button>${on?`<button data-rst="1">Reset balance</button>`:`<button data-del="${w.id}" data-nm="${esc(w.name)}">Remove</button>`}</div></div>`}
+function wpaint(){const el=g('dlgb');if(!el)return;
+ if(wview==='new'){const n=WL?WL.wallets.filter(w=>w.type==='prop').length+1:1;
+  el.innerHTML=`<div id="wmg"><h3>New wallet</h3><div class="seg" style="margin:6px 0 4px"><button data-wt="prop" class="${wtype==='prop'?'on':''}">Prop money</button><button data-wt="real" class="${wtype==='real'?'on':''}">Real money</button></div>
+  ${wtype==='prop'?`<label>Name<input id="wn" type="text" maxlength="20" value="Prop wallet ${n}" autocomplete="off"></label><label>Starting balance (SOL)<input id="wb" type="number" min="0.01" max="1000" step="0.1" value="10"></label>
+   <div class="swts" style="margin:-4px 0 10px">${[1,5,10,50,100].map(v=>`<button data-wb="${v}" style="padding:4px 10px;font-size:12px">${v}</button>`).join('')}</div>
+   <p class="mu">Pretend SOL. The bot trades it with live prices and nothing is spent. Each prop wallet keeps its own balance and results.</p>`
+  :`<p class="mu">Real money always uses your bot's Phantom account: the private key in <code>.env</code> on your server (<code>PHANTOM_PRIVATE_KEY</code>). It is already in the list when that key is set, and the dashboard never sees the key. Only one real wallet is supported.</p>${WL&&WL.wallets[0]&&!WL.wallets[0].ready?'<p class="dn">Not set up yet: see REAL_TRADING.md.</p>':''}`}
+  ${werr?`<p class="dn">${esc(werr)}</p>`:''}<div class="dact"><button id="wback">Back</button>${wtype==='prop'?'<button id="wmk" class="p">Create and use</button>':''}</div></div>`;return}
+ el.innerHTML=`<div id="wmg"><h3>Wallets</h3><p class="mu">The bot trades with one wallet at a time. Prop wallets use pretend SOL; real money is your Phantom bot wallet.</p>
+  ${WL?WL.wallets.map(w=>wcard(w,WL.active)).join(''):werr?`<p class="dn">${esc(werr)}</p>`:'<p class="mu">Loading…</p>'}
+  <div class="dact"><button id="wx">Close</button><button id="wnew" class="p">+ New wallet</button></div></div>`}
+g('dlgb').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||!b.closest('#wmg'))return;const d=b.dataset;
+ if(b.id==='wx')return closeDlg();if(b.id==='wnew'){wview='new';werr='';return wpaint()}if(b.id==='wback'){wview='list';werr='';wpaint();return wfetch()}
+ if(d.wt){wtype=d.wt;return wpaint()}if(d.wb){g('wb').value=d.wb;return}
+ if(d.view){closeDlg();return WALLET.open()}
+ if(d.rst){closeDlg();return SERVER.reset()}
+ if(b.id==='wmk'){if(wbusy)return;wbusy=true;b.disabled=true;werr='';
+  try{await call('/wallets',{action:'add',name:g('wn').value,start:+g('wb').value,use:true});closeDlg();after()}catch(x){werr=x.message;wpaint()}finally{wbusy=false}return}
+ if(d.use==='real'){try{const w=await call('/wallets',{action:'select',id:'real',check:true});
+   dlg('Switch to real money?',`<p class="mu">The bot will start trading right away with real SOL from this wallet. You can lose all of it.</p><p style="overflow-wrap:anywhere">${esc(w.wallet)}<br><b>${esc((+w.balance).toFixed(5))} SOL</b></p>`,'Use real money',async()=>{if(await post('/wallets',{action:'select',id:'real'}))after()})}
+  catch(x){tell('Not done',x.message)}return}
+ if(d.use){if(await post('/wallets',{action:'select',id:d.use})){closeDlg();after()}return}
+ if(d.ren){dlg('Rename wallet',`<label>Name<input id="wn2" type="text" maxlength="20" value="${esc(d.nm)}" autocomplete="off"></label>`,'Save',async()=>{if(await post('/wallets',{action:'rename',id:d.ren,name:g('wn2').value}))load();setTimeout(openWallets,60)});return}
+ if(d.del){dlg('Remove this wallet?',`<p class="mu">"${esc(d.nm)}" and all its trades and balance are erased from the server. This cannot be undone.</p>`,'Remove',async()=>{await post('/wallets',{action:'remove',id:d.del});setTimeout(openWallets,60)})}});
+g('wlt').onclick=openWallets;g('wlt').dataset.srv='1';
 const setMode=async m=>{if(!key)return ask();if(await post('/mode',{mode:m}))load()};
 enable(false);
 return{rules,mode:setMode,toggle:()=>setMode(mode==='running'?'paused':'running'),
@@ -930,7 +966,7 @@ return{rules,mode:setMode,toggle:()=>setMode(mode==='running'?'paused':'running'
  start(){on=true;document.querySelector('.note').textContent='The bot runs on your server and keeps going while this page is closed, until you pause or stop it. Pause means no new buys; open positions still follow the exit rules. Balances are in SOL, based on Jupiter quotes. In real money mode, SOL you add to or take out of the bot wallet also moves the balance line. A connected wallet is view only.';
   load();setInterval(load,1000)},
  /* opened somewhere without your server, for example the Vercel link or the file itself */
- away(){status('not connected');const el=g('trader');el.hidden=false;el.innerHTML='<h2>No bot on this address</h2><p class="mu">The bot runs on your own server. Open the dashboard from your server address (http://IP:PORT) to see and control it. Setup is in README.md.</p>';S.vd='open this dashboard from your server address';render();
+ away(){g('wlt').onclick=WALLET.open;delete g('wlt').dataset.srv;status('not connected');const el=g('trader');el.hidden=false;el.innerHTML='<h2>No bot on this address</h2><p class="mu">The bot runs on your own server. Open the dashboard from your server address (http://IP:PORT) to see and control it. Setup is in README.md.</p>';S.vd='open this dashboard from your server address';render();
   document.querySelector('.note').textContent='This address only shows the dashboard. A connected wallet is view only.'}}})();
 S=fresh();render();
 fetch('/server').then(r=>r.ok?r.json():null).catch(()=>null).then(s=>{if(s&&s.server)SERVER.start();else SERVER.away()});

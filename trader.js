@@ -23,7 +23,10 @@ function settings(env){
  const num=(k,d,min,max)=>{const raw=env[k];if(raw===undefined||raw==='')return d;const v=Number(raw);if(!isFinite(v)||v<min||v>max)throw new Error(`${k} must be a number from ${min} to ${max}`);return v};
  const mode=env.TRADER_MODE||'practice';
  if(!['practice','real'].includes(mode))throw new Error('TRADER_MODE must be practice or real');
- const c={mode,real:mode==='real',
+ /* which saved account this run uses: real money, or one of the practice (prop) wallets. The default practice wallet keeps the old file names. */
+ const slot=mode==='real'?'real':env.TRADER_SLOT||'practice';
+ if(!/^(real|practice|p[0-9a-f]{6})$/.test(slot))throw new Error('TRADER_SLOT is not valid');
+ const c={mode,slot,real:mode==='real',
   practiceStart:Math.round(num('PRACTICE_SOL',1,0.01,1000)*LAM),
   reserve:Math.round(num('RESERVE_SOL',0.02,0.005,10)*LAM),
   slip:num('SLIPPAGE_BPS',500,10,3000),sellSlipMax:num('SELL_MAX_SLIPPAGE_BPS',2500,100,5000),impact:num('MAX_PRICE_IMPACT_PCT',5,0.1,25),
@@ -81,7 +84,7 @@ function services(c,fetchFn){
 
 /* ---------- trader ---------- */
 function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=150000,retryMs=1500,studyMs=180000,noRouteMs=300000,control=()=>false}){
- const {D,AGENTS,cfg}=strategy(),FILE=path.join(dir,`trader-state-${c.mode}.json`),flag=n=>fs.existsSync(path.join(dir,n))||control(n);
+ const {D,AGENTS,cfg}=strategy(),FILE=path.join(dir,`trader-state-${c.slot}.json`),flag=n=>fs.existsSync(path.join(dir,n))||control(n);
  const empty=start=>({wallet:c.wallet,start,pos:[],pending:null,closed:[],seen:[],day:'',dayEq:0,dayPnl:0,dayBuys:0,total:0,trades:0,wins:0,buys:0});
  let S=empty(c.real?0:c.practiceStart);
  /* what was learned from rug pulls, kept apart from the trade records and shared by practice and real */
@@ -99,7 +102,7 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
  const save=()=>write(FILE,JSON.stringify(S,null,1));
  const saveLearned=()=>write(LEARNED,JSON.stringify(LN,null,1));
  /* what only the dashboard needs: agent scores, decisions, coin details and the balance line. Losing it loses no money data. */
- const VIEW=path.join(dir,`trader-view-${c.mode}.json`);
+ const VIEW=path.join(dir,`trader-view-${c.slot}.json`);
  const blank=()=>({st:AGENTS.map(()=>({p:0,f:0,s:'idle',n:'waiting',h:[]})),chips:[],tok:{},hist:[],recent:[],pk:0,dd:0,cash:0,n:0,filt:0,chip:'READY',vd:'waiting for the first coin…',lastOk:0});
  let V=blank(),savedView=0,marked=0;
  try{if(fs.existsSync(VIEW)){const v=JSON.parse(fs.readFileSync(VIEW,'utf8'));V={...V,...v};if(!Array.isArray(V.st)||V.st.length!==AGENTS.length)V.st=blank().st}}catch(e){log('dashboard history was damaged and starts again (trades and positions are not affected)')}
@@ -339,7 +342,7 @@ async function main(){
   if(!(l>0)||l+5000>bal)throw new Error(`Not possible. Balance is ${sol(bal)}.`);
   if(yes!=='--yes'){console.log(`Would send ${sol(l)} to ${to}. Check the address, then add --yes.`);return}
   console.log('Sent. Check it: https://solscan.io/tx/'+await api.signAndSend(transferTx(c.wallet,to,l,await api.blockhash())));return}
- if(cmd==='status'){const f=path.join(__dirname,`trader-state-${c.mode}.json`),s=fs.existsSync(f)?JSON.parse(fs.readFileSync(f,'utf8')):null;
+ if(cmd==='status'){const f=path.join(__dirname,`trader-state-${c.slot}.json`),s=fs.existsSync(f)?JSON.parse(fs.readFileSync(f,'utf8')):null;
   console.log('mode:',c.mode);if(!s){console.log('no trades yet');return}
   const w=s.closed.filter(x=>x.pnl>0).length;console.log(`closed: ${s.closed.length} (${w} won, ${s.closed.length-w} lost) · total ${sol(s.total)} · ${s.day}: ${sol(s.dayPnl)}`);
   s.pos.forEach(p=>console.log(`open: ${p.sym} ${((p.value/p.spent-1)*100).toFixed(1)}% ${p.mint}`));if(s.pending)console.log('pending:',s.pending.type,s.pending.sym);return}
@@ -354,7 +357,7 @@ async function main(){
 async function launch(c,api,{log,control}){
  need(c,['jupKey']);
  if(c.real)await checkAccess(c,api);
- const lock=path.join(__dirname,`trader-${c.mode}.lock`),pid=+(fs.existsSync(lock)&&fs.readFileSync(lock,'utf8'));
+ const lock=path.join(__dirname,`trader-${c.slot}.lock`),pid=+(fs.existsSync(lock)&&fs.readFileSync(lock,'utf8'));
  if(pid&&pid!==process.pid){let alive=true;try{process.kill(pid,0)}catch(e){alive=e.code==='EPERM'}if(alive)throw new Error(`Another trader seems to be running (process ${pid}). If not, delete ${path.basename(lock)}.`)}
  fs.writeFileSync(lock,String(process.pid));process.on('exit',()=>{try{fs.unlinkSync(lock)}catch(e){}});if(!control)for(const s of['SIGINT','SIGTERM'])process.on(s,()=>process.exit(0));
  const trader=createTrader({c,api,feeds:require('./feeds.js'),dir:__dirname,log,control});
