@@ -106,6 +106,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;bac
 .sl{margin:16px 0}.sh{display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px}.sh b{font:500 11px "IBM Plex Mono",monospace}
 .avc{width:96px;height:96px;border:1px solid var(--ln2)}
 .swts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.swt{width:26px;height:26px;padding:0;border-radius:50%;border:2px solid var(--bg);outline:1px solid var(--ln2);cursor:pointer}.swt.on{outline:2px solid var(--tx)}.swts input[type=color]{width:36px;height:26px;padding:0;border:1px solid var(--ln2);border-radius:6px;background:none;cursor:pointer}
+.skg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.skc{position:relative}.skb{width:100%;display:flex;flex-direction:column;align-items:center;gap:0;padding:6px 4px 9px;border-radius:12px;background:var(--sf2);border:1px solid var(--ln);cursor:pointer;font-size:11.5px}.skb canvas{width:100%;max-width:104px;aspect-ratio:1;display:block}.skb b{font-weight:500;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.skb:hover{border-color:var(--tx)}.skc.on .skb{border-color:var(--ac);background:color-mix(in srgb,var(--ac) 12%,transparent)}.skx{position:absolute;top:4px;right:4px;width:22px;height:22px;padding:0;border-radius:50%;line-height:1;font-size:15px;background:var(--bg)}.ft>summary{cursor:pointer;margin:18px 0 10px;font-size:13px}.ft[open]>summary{margin-bottom:14px}
 .seg.lk button{padding:8px 2px;font-size:11.5px;min-width:0}.fld input[type=text]{width:100%}
 .dact{display:flex;gap:8px;justify-content:flex-end;margin-top:22px}
 dialog{border:1px solid var(--tx);border-radius:0;background:var(--bg);color:var(--tx);padding:26px;width:min(440px,92vw)}dialog::backdrop{background:rgba(0,0,0,.7)}dialog h3{margin:0 0 10px;font-weight:400;font-size:22px}dialog label{display:block;margin:14px 0;font-size:12px;color:var(--mu)}dialog label input{display:block;width:100%;margin-top:6px}
@@ -380,6 +381,17 @@ function cleanLook(o){const r={};if(!o||typeof o!=='object')return r;
  if(isFinite(o.g))r.g=Math.max(0,Math.min(100,+o.g));if(isFinite(o.s))r.s=Math.max(70,Math.min(140,+o.s));if(typeof o.a==='boolean')r.a=o.a;return r}
 let LOOK={};try{const s=JSON.parse(localStorage.getItem(LOOKK));if(s&&typeof s==='object')for(const id of Object.keys(s)){const c=cleanLook(s[id]);if(Object.keys(c).length)LOOK[id]=c}}catch(e){}
 const saveLook=()=>{try{localStorage.setItem(LOOKK,JSON.stringify(LOOK))}catch(e){}};
+/* the skin catalog: ready-made looks (body, eyes, top piece, colour, glow) to pick from */
+const SKINS=[
+ {n:'Rookie',m:'classic',e:'bars',t:'antenna',c:'#4da3ff',g:60},{n:'Sentinel',m:'mech',e:'angry',t:'horns',c:'#ff3b3b',g:75},{n:'Phantom',m:'droid',e:'cyclops',t:'halo',c:'#a78bfa',g:80},
+ {n:'Neon Ronin',m:'cyber',e:'visor',t:'antenna',c:'#f472b6',g:90},{n:'Scout Drone',m:'drone',e:'cyclops',t:'antenna',c:'#67d3f5',g:70},{n:'Royal Guard',m:'cyber',e:'visor',t:'crown',c:'#f5bd4f',g:80},
+ {n:'Toxic',m:'droid',e:'dots',t:'ears',c:'#4ade80',g:85},{n:'Ember',m:'mech',e:'bars',t:'horns',c:'#ff9f5a',g:70},{n:'Ghost',m:'drone',e:'dots',t:'halo',c:'#ffffff',g:50},
+ {n:'Overlord',m:'mech',e:'visor',t:'crown',c:'#ff6b81',g:95},{n:'Pixie',m:'droid',e:'dots',t:'antenna',c:'#f5cf4f',g:65},{n:'Inferno',m:'drone',e:'angry',t:'horns',c:'#ff3b3b',g:90},
+ {n:'Frost',m:'cyber',e:'bars',t:'halo',c:'#67d3f5',g:75},{n:'Stealth',m:'cyber',e:'angry',t:'none',c:'#9aa5ff',g:40},{n:'Gold Standard',m:'classic',e:'visor',t:'crown',c:'#f5bd4f',g:70},
+ {n:'Eye Spy',m:'classic',e:'cyclops',t:'ears',c:'#2dd4bf',g:60},{n:'Bubblegum',m:'classic',e:'dots',t:'antenna',c:'#f472b6',g:55},{n:'Reactor',m:'mech',e:'cyclops',t:'none',c:'#4ade80',g:100}];
+const SKK='agentdesk:skins:v1',cleanSkin=x=>{const r=cleanLook(x);return{n:r.n||'Skin',m:r.m||'classic',e:r.e||'bars',t:r.t||'antenna',c:r.c||'#4da3ff',g:r.g==null?60:r.g}};
+let MYSK=[];try{const q=JSON.parse(localStorage.getItem(SKK));if(Array.isArray(q))MYSK=q.slice(0,24).map(cleanSkin)}catch(e){}
+const saveSkins=()=>{try{localStorage.setItem(SKK,JSON.stringify(MYSK))}catch(e){}};
 const look=id=>({...BASE,...(DEFLOOK[id]||{}),...(LOOK[id]||{})});
 function setLook(id,patch){const raw={...(LOOK[id]||{}),...patch};for(const k of Object.keys(raw))if(raw[k]===''||raw[k]==null)delete raw[k];const o=cleanLook(raw);if(Object.keys(o).length)LOOK[id]=o;else delete LOOK[id];saveLook()}
 const nodeName=n=>((LOOK[n.id]||{}).n||'').trim()||n.name,badgeOf=n=>((LOOK[n.id]||{}).b||'').trim()||n.glyph;
@@ -580,7 +592,8 @@ return{
   if(FL.length>=14)FL.shift();FL.push({c,P,E:E2,k:0,t0:start,sd:RM?20:V.hop,sym,stop,why:why||'',tr:[]})},
  close(c){const n=by.exit;ripple(n.x,n.y,R0*2,c.pnl>0?2:1);text(n.x,n.y-R0-12,sg(c.pnl))},
  resetLayout(){try{const all=loadL();delete all[key()];localStorage.setItem(LK,JSON.stringify(all))}catch(e){}delete spotsMoved[key()];saveBubbles();layout()},node:id=>by[id],
- col:id=>colOf(by[id]),
+ col:(id,d)=>{const n=by[id];return d?(n.ag?PAL[n.i%PAL.length]:EXTRA[n.id]):colOf(n)},
+ paint(c,o,col,glyph,t){const x=c.getContext('2d'),w=c.width;x.clearRect(0,0,w,w);robot(x,w/2,w*.54,w*.25,col,glyph,0,t||0,0,{...BASE,...o})},
  avatar(c,id,t){const x=c.getContext('2d'),w=c.width,n=by[id];if(!n)return;x.clearRect(0,0,w,w);robot(x,w/2,w*.54,w*.25,colOf(n),badgeOf(n),0,t||0,n.i||0,look(id))}
 }})();
 NV.init();
@@ -719,33 +732,56 @@ function renderNode(id){const el=g('dr'),y=el.scrollTop,n=NV.node(id),ag=n.ag,no
  const headH=`<div class="dh"><div style="display:flex;gap:14px;align-items:center"><canvas id="avc" class="avc" width="192" height="192"></canvas><div><h3 id="nh3">${esc(nodeName(n))}</h3><small class="mu">${ag?'agent '+(n.i+1)+' of '+AGENTS.length+(V.off.includes(ag.k)?' · switched off':''):'network node'}</small></div></div><button id="dx" aria-label="Close">✕</button></div><p class="mu" style="margin:12px 0">${ABOUT[k]}</p>`,
   bodyH=`<div class="dg">${stats.map(x=>`<div><small>${x[0]}</small><b>${x[1]}</b></div>`).join('')}</div>${RULES[k]?'<h4>RULES (LIVE SETTINGS)</h4>'+RULES[k]().map(r=>`<div class="ck"><span class="up">•</span><b>${r}</b><span></span></div>`).join(''):''}${s&&s.h&&s.h.length?'<h4>RECENT DECISIONS</h4>'+s.h.map(h=>`<div class="ck" data-id="${esc(h.id)}" style="cursor:pointer"><span class="${h.ok?'up':'dn'}">${h.ok?'✓':'✕'}</span><b>${esc(h.s)}</b><small class="mu">${esc(h.n)}</small></div>`).join(''):''}`;
  if(el.dataset.cn===id&&g('ncust')){g('nhead').innerHTML=headH;g('nbody').innerHTML=bodyH}
- else{el.dataset.cn=id;el.innerHTML=`<div id="nhead">${headH}</div><div id="ncust">${custInner(id)}</div><div id="nbody">${bodyH}</div>`}
+ else{el.dataset.cn=id;el.innerHTML=`<div id="nhead">${headH}</div><div id="ncust">${custInner(id)}</div><div id="nbody">${bodyH}</div>`;g('ncust').querySelectorAll('.skb').forEach(b=>paintSk(b,0))}
  avStart();el.scrollTop=y}
-/* ---- robot customizer: the "Customize this robot" block in a robot's panel ---- */
-const lseg=(id,k,list,cur)=>`<div class="seg lk" role="group" aria-label="${k}">${list.map(x=>`<button data-lk="${k}" data-lv="${x[0]}" class="${cur===x[0]?'on':''}" aria-pressed="${cur===x[0]}">${x[1]}</button>`).join('')}</div>`;
+/* ---- robot customizer: skin catalog plus fine-tuning, in a robot's panel ---- */
+const lseg=(k,list,cur)=>`<div class="seg lk" role="group" aria-label="${k}">${list.map(x=>`<button data-lk="${k}" data-lv="${x[0]}" class="${cur===x[0]?'on':''}" aria-pressed="${cur===x[0]}">${x[1]}</button>`).join('')}</div>`;
 const lsl=(k,l,v,min,max,st,f)=>`<div class="fld"><span>${l}<b id="lv-${k}">${f(v)}</b></span><input type="range" aria-label="${l}" data-ls="${k}" min="${min}" max="${max}" step="${st}" value="${v}" style="--p:${(v-min)/(max-min)*100}%"></div>`;
+let FT=false;
+/* a skin is a saved body, eyes, top piece, colour and glow */
+function skinOf(key,id){if(key==='d')return{...BASE,...(DEFLOOK[id]||{}),c:NV.col(id,true),n:'Original'};const k=key[0]==='c'?MYSK[+key.slice(1)]:SKINS[+key.slice(1)];return k?{...BASE,...k}:null}
+const sameSkin=(l,k,col)=>l.m===k.m&&l.e===k.e&&l.t===k.t&&l.g===k.g&&col===k.c;
+function skinCard(key,k,l,col,del){const on=sameSkin(l,k,col);
+ return`<div class="skc${on?' on':''}"><button class="skb" data-sk="${key}" aria-pressed="${on}" aria-label="Use skin ${esc(k.n)}"><canvas width="208" height="208"></canvas><b>${esc(k.n)}</b></button>${del?`<button class="skx" data-skx="${key.slice(1)}" aria-label="Delete skin ${esc(k.n)}">×</button>`:''}</div>`}
 function custInner(id){const n=NV.node(id),l=look(id),mine=LOOK[id]||{},col=NV.col(id),on=l.a!==false;
  return`<div class="cs">CUSTOMIZE THIS ROBOT</div>
  <div class="fld"><span>Name</span><input type="text" id="ln" maxlength="16" value="${esc(mine.n||'')}" placeholder="${esc(n.name)}" aria-label="Name" autocomplete="off"></div>
+ <div class="fld"><span>Skin catalog<b>${SKINS.length+MYSK.length+1} skins</b></span><div class="skg">${skinCard('d',skinOf('d',id),l,col,false)}${SKINS.map((k,i)=>skinCard('b'+i,k,l,col,false)).join('')}</div></div>
+ ${MYSK.length?`<div class="fld"><span>My skins</span><div class="skg">${MYSK.map((k,i)=>skinCard('c'+i,k,l,col,true)).join('')}</div></div>`:''}
+ <div class="dact" style="justify-content:flex-start;flex-wrap:wrap;margin:6px 0 0"><button id="lsave">Save this look as a skin</button><button id="lrand">Surprise me</button></div>
+ <details class="ft"${FT?' open':''}><summary>Fine-tune</summary>
  <div class="fld"><span>Colour</span><div class="swts">${SWATCH.map(c=>`<button class="swt${col===c?' on':''}" data-lk="c" data-lv="${c}" style="background:${c}" aria-label="Colour ${c}" aria-pressed="${col===c}"></button>`).join('')}<input type="color" id="lcc" value="${col}" aria-label="Custom colour"></div></div>
- <div class="fld"><span>Body</span>${lseg(id,'m',MODELS,l.m)}</div>
- <div class="fld"><span>Eyes</span>${lseg(id,'e',EYES,l.e)}</div>
- <div class="fld"><span>Top piece</span>${lseg(id,'t',TOPS,l.t)}</div>
+ <div class="fld"><span>Body</span>${lseg('m',MODELS,l.m)}</div>
+ <div class="fld"><span>Eyes</span>${lseg('e',EYES,l.e)}</div>
+ <div class="fld"><span>Top piece</span>${lseg('t',TOPS,l.t)}</div>
  ${lsl('g','Glow',l.g,0,100,5,v=>v+'%')}${lsl('s','Size',l.s,70,140,5,v=>v+'%')}
  <div class="fld"><span>Chest badge (1-2 characters)</span><input type="text" id="lb" maxlength="2" value="${esc(mine.b||'')}" placeholder="${esc(n.glyph)}" aria-label="Chest badge" autocomplete="off" style="width:90px"></div>
- <div class="tgs"><button class="tg${on?' on':''}" data-lk="a" aria-pressed="${on}">Animated</button></div>
- <div class="dact" style="justify-content:flex-start;flex-wrap:wrap;margin-top:16px"><button id="lrand">Surprise me</button><button id="lall">Copy look to all</button><button id="lrst">Reset this robot</button></div>
+ <div class="tgs"><button class="tg${on?' on':''}" data-lk="a" aria-pressed="${on}">Animated</button></div></details>
+ <div class="dact" style="justify-content:flex-start;flex-wrap:wrap;margin-top:16px"><button id="lall">Copy look to all</button><button id="lrst">Reset this robot</button></div>
  <p class="hint">Saved in this browser only.${V.style!=='robot'?' The sandbox is not showing robots right now, so only name, colour, badge and size show. <a href="#" id="lsw" style="color:var(--tx)">Switch to robots</a>':' Click any robot in the sandbox to change it.'}</p>`}
-function redoCust(sel){const c=g('ncust');if(!c||!DR||!DR.node)return;c.innerHTML=custInner(DR.node);const f=sel&&c.querySelector(sel);if(f)f.focus({preventScroll:true})}
+/* draw one skin on its card; t=0 is a still picture */
+function paintSk(b,t){if(!DR||!DR.node)return;const id=DR.node,k=skinOf(b.dataset.sk,id),c=b.querySelector('canvas');if(k&&c)NV.paint(c,k,k.c,badgeOf(NV.node(id)),t||0)}
+function redoCust(sel){const c=g('ncust');if(!c||!DR||!DR.node)return;c.innerHTML=custInner(DR.node);c.querySelectorAll('.skb').forEach(b=>paintSk(b,0));const f=sel&&c.querySelector(sel);if(f)f.focus({preventScroll:true})}
 /* the robot in the panel's header is a live, animated preview */
 let avRun=false;
 function avLoop(){const c=g('avc');if(!c||!c.isConnected||!DR||!DR.node||!g('dr').classList.contains('on')){avRun=false;return}NV.avatar(c,DR.node,performance.now());requestAnimationFrame(avLoop)}
 function avStart(){if(!avRun){avRun=true;requestAnimationFrame(avLoop)}}
+/* a skin card comes alive while the pointer is on it */
+let skHov=null,skRun=false;
+function skLoop(){if(!skHov||!skHov.isConnected){skHov=null;skRun=false;return}paintSk(skHov,performance.now());requestAnimationFrame(skLoop)}
+g('dr').addEventListener('pointerover',e=>{const b=e.target.closest&&e.target.closest('.skb');if(!b||b===skHov)return;const was=skHov;skHov=b;if(was&&was.isConnected)paintSk(was,0);if(!skRun){skRun=true;requestAnimationFrame(skLoop)}});
+g('dr').addEventListener('pointerout',e=>{const b=e.target.closest&&e.target.closest('.skb');if(b&&b===skHov&&!b.contains(e.relatedTarget)){skHov=null;paintSk(b,0)}});
+g('dr').addEventListener('toggle',e=>{if(e.target.classList&&e.target.classList.contains('ft'))FT=e.target.open},true);
 const rnd=a=>a[Math.floor(Math.random()*a.length)];
+const SKEYS=['m','e','t','c','g'];
 g('dr').addEventListener('click',e=>{if(!DR||!DR.node)return;const id=DR.node;
  if(e.target.closest('#lsw')){e.preventDefault();V.style='robot';saveV();drawStudio();NV.apply();redoCust();return}
  const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.sk){const k=skinOf(b.dataset.sk,id);if(!k)return;if(b.dataset.sk==='d')setLook(id,{m:null,e:null,t:null,c:null,g:null});else setLook(id,{m:k.m,e:k.e,t:k.t,c:k.c,g:k.g});redoCust(`[data-sk="${b.dataset.sk}"]`);return}
+ if(b.dataset.skx){const i=+b.dataset.skx,k=MYSK[i];if(!k)return;dlg('Delete this skin?',`<p class="mu">"${esc(k.n)}" is removed from your skins. Robots already using it keep their look.</p>`,'Delete',()=>{MYSK.splice(i,1);saveSkins();redoCust()});return}
  if(b.dataset.lk){const k=b.dataset.lk,v=k==='a'?!(look(id).a!==false):b.dataset.lv;setLook(id,{[k]:v});redoCust(k==='a'?'[data-lk="a"]':`[data-lk="${k}"][data-lv="${v}"]`);return}
+ if(b.id==='lsave'){if(MYSK.length>=24)return dlg('Too many skins','<p class="mu">You can keep up to 24 of your own skins. Delete one first.</p>','OK',()=>{});
+  dlg('Save this look as a skin','<label>Name<input type="text" id="skn" maxlength="16" placeholder="My skin" autocomplete="off"></label>','Save',()=>{const l=look(id),nm=(g('skn').value||'').trim()||'My skin';MYSK.push(cleanSkin({n:nm,m:l.m,e:l.e,t:l.t,c:NV.col(id),g:l.g}));saveSkins();redoCust()});setTimeout(()=>{const f=g('skn');if(f)f.focus()},50);return}
  if(b.id==='lrand'){setLook(id,{m:rnd(MODELS)[0],e:rnd(EYES)[0],t:rnd(TOPS)[0],c:rnd(SWATCH),g:40+Math.floor(Math.random()*13)*5});redoCust('#lrand');return}
  if(b.id==='lrst'){delete LOOK[id];saveLook();redoCust('#lrst');const h=g('nh3');if(h)h.textContent=nodeName(NV.node(id));return}
  if(b.id==='lall')dlg('Copy this look to every robot?','<p class="mu">Body, eyes, top piece, glow, size and animation are copied to all robots. Their names, colours and badges stay as they are.</p>','Copy',()=>{const l=look(id);for(const x of Object.keys(DEFLOOK))setLook(x,{m:l.m,e:l.e,t:l.t,g:l.g,s:l.s,a:l.a});redoCust()})});
