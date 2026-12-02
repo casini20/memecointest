@@ -124,9 +124,11 @@ const same=(a,b)=>{const h=x=>crypto.createHash('sha256').update(x).digest();ret
 const send=(res,code,obj,req)=>{let b=obj?JSON.stringify(obj):'';const head={'Content-Type':'application/json','Cache-Control':'no-store'};
  if(req&&/\bgzip\b/.test(req.headers['accept-encoding']||'')){b=zlib.gzipSync(b);head['Content-Encoding']='gzip'}res.writeHead(code,head);res.end(b)};
 const body=req=>new Promise((ok,no)=>{let s='',n=0;req.on('data',c=>{n+=c.length;if(n>1e5){no({code:413,msg:'Too much data.'});req.destroy()}else s+=c});req.on('end',()=>{try{ok(JSON.parse(s||'{}'))}catch(e){no({code:400,msg:'Invalid request.'})}});req.on('error',no)});
+let page=null;
 const server=http.createServer(async(req,res)=>{try{
  const path=req.url.split('?')[0];
- if(path==='/'&&req.method==='GET'){if(!fs.existsSync(PAGE))return send(res,200,{runner:'ok'});res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});return res.end(fs.readFileSync(PAGE))}
+ if(path==='/'&&req.method==='GET'){if(!fs.existsSync(PAGE))return send(res,200,{runner:'ok'});const m=fs.statSync(PAGE).mtimeMs;if(!page||page.m!==m)page={m,raw:fs.readFileSync(PAGE),gz:null};const head={'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'};let out=page.raw;
+  if(/\bgzip\b/.test(req.headers['accept-encoding']||'')){out=page.gz=page.gz||zlib.gzipSync(page.raw);head['Content-Encoding']='gzip'}res.writeHead(200,head);return res.end(out)}
  if(path==='/server'&&req.method==='GET')return send(res,200,{server:true});
  /* the dashboard's data requests (public, read only) */
  if(path.startsWith('/api/')&&req.method==='GET'){const r=await feeds(req.url);return send(res,r.status,r.body)}

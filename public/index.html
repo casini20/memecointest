@@ -354,8 +354,8 @@ function render(){
 const VD={theme:'dark',layout:'circle',style:'robot',lines:'straight',height:660,size:100,hop:130,grid:true,labels:true,stats:true,bubbles:false,fx:true,flow:true,tokens:true,watched:true,history:false,off:[]};
 /* the sandbox shown (the first one keeps the old storage names; the others add its id) */
 const SBK='agentdesk:sandbox';let SBID='';try{SBID=localStorage.getItem(SBK)||''}catch(e){}if(!/^p[0-9a-f]{6}$/.test(SBID))SBID='';
-const SFX=SBID?':'+SBID:'';
-const VK='agentdesk:view:v2'+SFX;
+let SFX=SBID?':'+SBID:'';
+let VK='agentdesk:view:v2'+SFX;
 let V={...VD,off:[]};try{let s=JSON.parse(localStorage.getItem(VK));if(!s&&SBID){s=JSON.parse(localStorage.getItem('agentdesk:view:v2'));if(s)s={theme:s.theme,fx:s.fx}}if(s)V={...V,...s,off:Array.isArray(s.off)?s.off:[]}}catch(e){}
 const saveV=()=>{try{localStorage.setItem(VK,JSON.stringify(V))}catch(e){}};
 /* checked coins waiting to be animated. The counters leave out whatever has not arrived on screen yet. */
@@ -380,7 +380,7 @@ const MODELS=[['classic','Classic'],['cyber','Cyber'],['droid','Droid'],['mech',
 const BASE={m:'classic',e:'bars',t:'antenna',g:60,s:100,a:true};
 /* each robot starts with its own personality; anything the user changes is kept on top of this */
 const DEFLOOK={in:{m:'drone',e:'dots'},a0:{m:'drone',e:'cyclops'},a1:{m:'mech',e:'angry',t:'ears'},a2:{m:'cyber',e:'visor'},a3:{m:'droid',e:'dots'},a4:{e:'bars',t:'ears'},a5:{m:'cyber',e:'bars',t:'horns'},a6:{m:'droid',e:'cyclops',t:'halo'},a7:{m:'mech',e:'angry',t:'horns'},core:{m:'cyber',e:'visor',t:'crown',g:90},exit:{m:'droid',e:'dots',t:'none'},watch:{m:'drone',e:'cyclops',t:'none'},vault:{e:'visor',t:'ears'}};
-const LOOKK='agentdesk:bots:v1'+SFX,pickOf=(l,v)=>l.some(x=>x[0]===v);
+let LOOKK='agentdesk:bots:v1'+SFX;const pickOf=(l,v)=>l.some(x=>x[0]===v);
 function cleanLook(o){const r={};if(!o||typeof o!=='object')return r;
  if(typeof o.c==='string'&&/^#[0-9a-f]{6}$/i.test(o.c))r.c=o.c.toLowerCase();
  if(pickOf(MODELS,o.m))r.m=o.m;if(pickOf(EYES,o.e))r.e=o.e;if(pickOf(TOPS,o.t))r.t=o.t;
@@ -407,7 +407,7 @@ const mixc=(h,k)=>{const n=parseInt(h.slice(1),16),f=k>=0?255:0,a=Math.abs(k);re
 const NV=(()=>{
 const cv=g('nv'),cx=cv.getContext('2d'),tip=g('nvt'),RM=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion:reduce)').matches;
 let W=0,H=0,R0=22,T=0,hov=null,drag=null,down=null,C={};
-let nextStart=0;const N=[],E=[],FL=[],RP=[],TX=[],HIT=[],by={},LK='agentdesk:layout:v4'+SFX;
+let nextStart=0;const N=[],E=[],FL=[],RP=[],TX=[],HIT=[],by={};let LK='agentdesk:layout:v4'+SFX;
 const ease=u=>u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const rgba=a=>`rgba(${C.ink},${clamp(a,0,1)})`;
 const hexa=(h,a)=>{const n=parseInt(h.slice(1),16);return`rgba(${n>>16},${n>>8&255},${n&255},${clamp(a,0,1)})`};
@@ -545,7 +545,15 @@ function arc(n,rx,ry){const P=[],L=[0];for(let i=0;i<=120;i++){const a=(128+i*28
  return Array.from({length:n},(_,k)=>{const d=L[120]*(n>1?k/(n-1):.5);let i=0;while(i<120&&L[i]<d)i++;return P[i]})}
 const born=new Map();
 /* coin bubbles that were dragged keep their place relative to the Watchers robot, per layout and screen size */
-const BK='agentdesk:bubbles'+SFX;let spotsMoved={};try{spotsMoved=JSON.parse(localStorage.getItem(BK))||{}}catch(e){}
+let BK='agentdesk:bubbles'+SFX;let spotsMoved={};try{spotsMoved=JSON.parse(localStorage.getItem(BK))||{}}catch(e){}
+/* show another sandbox without reloading: its own looks, layout and view settings are read in */
+function swapSb(id){SBID=id;SFX=id?':'+id:'';VK='agentdesk:view:v2'+SFX;LOOKK='agentdesk:bots:v1'+SFX;LK='agentdesk:layout:v4'+SFX;BK='agentdesk:bubbles'+SFX;
+ try{if(id)localStorage.setItem(SBK,id);else localStorage.removeItem(SBK)}catch(e){}
+ let v=null;try{v=JSON.parse(localStorage.getItem(VK));if(!v&&id){v=JSON.parse(localStorage.getItem('agentdesk:view:v2'));if(v)v={theme:v.theme,fx:v.fx}}}catch(e){}
+ const keep=V.off;V={...VD,off:keep,...(v||{})};if(!Array.isArray(V.off))V.off=keep.slice();
+ for(const k of Object.keys(LOOK))delete LOOK[k];try{const l=JSON.parse(localStorage.getItem(LOOKK));if(l&&typeof l==='object')for(const k of Object.keys(l)){const c=cleanLook(l[k]);if(Object.keys(c).length)LOOK[k]=c}}catch(e){}
+ spotsMoved={};try{spotsMoved=JSON.parse(localStorage.getItem(BK))||{}}catch(e){}}
+window.swapSb=swapSb;
 function saveBubbles(){const all=spotsMoved[key()]||{};for(const id in all)if(!S.pos.some(p=>p.t.id===id))delete all[id];try{localStorage.setItem(BK,JSON.stringify(spotsMoved))}catch(e){}}
 function moveBubble(id,x,y){const w=by.watch;(spotsMoved[key()]=spotsMoved[key()]||{})[id]=[(clamp(x,24,W-24)-w.x)/W,(clamp(y,24,H-24)-w.y)/H]}
 function watched(t){for(const id of born.keys())if(!S.pos.some(p=>p.t.id===id))born.delete(id);
@@ -926,7 +934,8 @@ async function load(){if(loading||!on)return;if(!key){status('enter your key');i
 async function post(path,body){if(!on)return false;ver++;try{await call(path,body);return true}catch(e){tell('Not done',e.message);return false}finally{ver++}}
 function rules(){dirty++;ver++;clearTimeout(sendT);sendT=setTimeout(async()=>{const mine=dirty;const ok=await post('/settings',{cfg,off:V.off});if(mine===dirty||!ok){dirty=0;load()}},400)}
 /* ---- sandboxes: tabs, adding, and the wallet of each one ---- */
-function pick(id){try{id?localStorage.setItem(SBK,id):localStorage.removeItem(SBK)}catch(e){}location.reload()}
+function pick(id){swapSb(id);closeCoin();LINE.length=0;lastCoin=lastTrade=null;SB.cur=null;dirty=0;ver++;
+ RAW=fresh();S=veil();status('loading…');drawStudio();NV.apply();render();load()}
 function tabsPaint(){const el=g('sbt');el.hidden=false;const cur=SB.cur?SB.cur.id:'',first=SB.list[0]&&SB.list[0].id;
  const html=SB.list.map(x=>`<button role="tab" data-sb="${x.id}" class="${x.id===cur?'on':''}${x.err?' er':''}" aria-selected="${x.id===cur}">${esc(x.name)}${x.real?'<span class="rl">REAL</span>':''}${x.bal!=null?`<small>${esc(solf(x.bal))}</small>`:''}${x.mode!=='running'?`<small>${esc(x.mode)}</small>`:''}</button>`).join('')+(SB.list.length<SB.max?'<button class="ad" id="sba" aria-label="Add a sandbox">+ Add</button>':'');
  if(el.dataset.k!==html){el.dataset.k=html;el.innerHTML=html}
