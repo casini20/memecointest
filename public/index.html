@@ -729,10 +729,11 @@ function openNode(id){DR={node:id};DRD=null;g('dr').classList.add('on');g('ov').
 function renderNode(id){const el=g('dr'),y=el.scrollTop,n=NV.node(id),ag=n.ag,now=onScreen(),s=ag?{...S.st[n.i],...now.st[n.i]}:null,tot=s?s.p+s.f:0,k=ag?ag.k:{in:'I',core:'C',exit:'X',watch:'W',vault:'B'}[id];
  const wr=S.closed.length?Math.round(S.closed.filter(x=>x.pnl>0).length/S.closed.length*100)+'%':'–';
  const stats=ag?[['Passed',s.p],['Stopped',s.f],['Pass rate',tot?Math.round(s.p/tot*100)+'%':'–']]:id==='in'?[['Coins seen',now.seen],['Queued',S.queued]]:id==='core'?[['Buys',now.bought],['Open now',S.pos.length]]:id==='exit'?[['Exits',S.exits],['Realised',sg(S.real)]]:id==='watch'?[['Watching',S.pos.length],['Price age',S.px&&S.pos.length?Math.round((Date.now()-S.px)/1000)+'s':'–']]:[['Notes',S.closed.length],['Win rate',wr]];
- const headH=`<div class="dh"><div style="display:flex;gap:14px;align-items:center"><canvas id="avc" class="avc" width="192" height="192"></canvas><div><h3 id="nh3">${esc(nodeName(n))}</h3><small class="mu">${ag?'agent '+(n.i+1)+' of '+AGENTS.length+(V.off.includes(ag.k)?' · switched off':''):'network node'}</small></div></div><button id="dx" aria-label="Close">✕</button></div><p class="mu" style="margin:12px 0">${ABOUT[k]}</p>`,
+ const headH=`<div class="dh"><div style="display:flex;gap:14px;align-items:center"><canvas id="avc" class="avc" width="192" height="192"></canvas><div><h3 id="nh3">${esc(nodeName(n))}</h3><small class="mu">${ag?'agent '+(n.i+1)+' of '+AGENTS.length+(V.off.includes(ag.k)?' · switched off':''):'network node'}</small></div></div><button id="dx" aria-label="Close">✕</button></div>${DR.cust?'<div class="dact" style="justify-content:flex-start;margin:14px 0 0"><button id="lbk">← Back to info</button></div>':`<p class="mu" style="margin:12px 0">${ABOUT[k]}</p><div class="dact" style="justify-content:flex-start;margin:0 0 4px"><button id="lcu">Customize</button></div>`}`,
   bodyH=`<div class="dg">${stats.map(x=>`<div><small>${x[0]}</small><b>${x[1]}</b></div>`).join('')}</div>${RULES[k]?'<h4>RULES (LIVE SETTINGS)</h4>'+RULES[k]().map(r=>`<div class="ck"><span class="up">•</span><b>${r}</b><span></span></div>`).join(''):''}${s&&s.h&&s.h.length?'<h4>RECENT DECISIONS</h4>'+s.h.map(h=>`<div class="ck" data-id="${esc(h.id)}" style="cursor:pointer"><span class="${h.ok?'up':'dn'}">${h.ok?'✓':'✕'}</span><b>${esc(h.s)}</b><small class="mu">${esc(h.n)}</small></div>`).join(''):''}`;
- if(el.dataset.cn===id&&g('ncust')){g('nhead').innerHTML=headH;g('nbody').innerHTML=bodyH}
- else{el.dataset.cn=id;el.innerHTML=`<div id="nhead">${headH}</div><div id="ncust">${custInner(id)}</div><div id="nbody">${bodyH}</div>`;g('ncust').querySelectorAll('.skb').forEach(b=>paintSk(b,0))}
+ const cu=!!DR.cust,tag=id+(cu?':c':':i');
+ if(el.dataset.cn===tag&&g('nhead')&&g(cu?'ncust':'nbody')){g('nhead').innerHTML=headH;if(!cu)g('nbody').innerHTML=bodyH}
+ else{el.dataset.cn=tag;el.innerHTML=cu?`<div id="nhead">${headH}</div><div id="ncust">${custInner(id)}</div>`:`<div id="nhead">${headH}</div><div id="nbody">${bodyH}</div>`;if(cu)g('ncust').querySelectorAll('.skb').forEach(b=>paintSk(b,0))}
  avStart();el.scrollTop=y}
 /* ---- robot customizer: skin catalog plus fine-tuning, in a robot's panel ---- */
 const lseg=(k,list,cur)=>`<div class="seg lk" role="group" aria-label="${k}">${list.map(x=>`<button data-lk="${k}" data-lv="${x[0]}" class="${cur===x[0]?'on':''}" aria-pressed="${cur===x[0]}">${x[1]}</button>`).join('')}</div>`;
@@ -758,7 +759,7 @@ function custInner(id){const n=NV.node(id),l=look(id),mine=LOOK[id]||{},col=NV.c
  <div class="fld"><span>Chest badge (1-2 characters)</span><input type="text" id="lb" maxlength="2" value="${esc(mine.b||'')}" placeholder="${esc(n.glyph)}" aria-label="Chest badge" autocomplete="off" style="width:90px"></div>
  <div class="tgs"><button class="tg${on?' on':''}" data-lk="a" aria-pressed="${on}">Animated</button></div></details>
  <div class="dact" style="justify-content:flex-start;flex-wrap:wrap;margin-top:16px"><button id="lall">Copy look to all</button><button id="lrst">Reset this robot</button></div>
- <p class="hint">Saved in this browser only.${V.style!=='robot'?' The sandbox is not showing robots right now, so only name, colour, badge and size show. <a href="#" id="lsw" style="color:var(--tx)">Switch to robots</a>':' Click any robot in the sandbox to change it.'}</p>`}
+ <p class="hint">Saved in this browser only.${V.style!=='robot'?' The sandbox is not showing robots right now, so only name, colour, badge and size show. <a href="#" id="lsw" style="color:var(--tx)">Switch to robots</a>':' Click a robot in the sandbox, then Customize, to change it.'}</p>`}
 /* draw one skin on its card; t=0 is a still picture */
 function paintSk(b,t){if(!DR||!DR.node)return;const id=DR.node,k=skinOf(b.dataset.sk,id),c=b.querySelector('canvas');if(k&&c)NV.paint(c,k,k.c,badgeOf(NV.node(id)),t||0)}
 function redoCust(sel){const c=g('ncust');if(!c||!DR||!DR.node)return;c.innerHTML=custInner(DR.node);c.querySelectorAll('.skb').forEach(b=>paintSk(b,0));const f=sel&&c.querySelector(sel);if(f)f.focus({preventScroll:true})}
@@ -775,6 +776,7 @@ g('dr').addEventListener('toggle',e=>{if(e.target.classList&&e.target.classList.
 const rnd=a=>a[Math.floor(Math.random()*a.length)];
 const SKEYS=['m','e','t','c','g'];
 g('dr').addEventListener('click',e=>{if(!DR||!DR.node)return;const id=DR.node;
+ if(e.target.closest('#lcu')||e.target.closest('#lbk')){DR.cust=!!e.target.closest('#lcu');renderDr();g('dr').scrollTop=0;const f=g(DR.cust?'lbk':'lcu');if(f)f.focus({preventScroll:true});return}
  if(e.target.closest('#lsw')){e.preventDefault();V.style='robot';saveV();drawStudio();NV.apply();redoCust();return}
  const b=e.target.closest('button');if(!b)return;
  if(b.dataset.sk){const k=skinOf(b.dataset.sk,id);if(!k)return;if(b.dataset.sk==='d')setLook(id,{m:null,e:null,t:null,c:null,g:null});else setLook(id,{m:k.m,e:k.e,t:k.t,c:k.c,g:k.g});redoCust(`[data-sk="${b.dataset.sk}"]`);return}
