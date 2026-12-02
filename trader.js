@@ -26,7 +26,10 @@ function settings(env){
  /* which saved account this run uses: real money, or one of the practice (prop) wallets. The default practice wallet keeps the old file names. */
  const slot=mode==='real'?'real':env.TRADER_SLOT||'practice';
  if(!/^(real|practice|p[0-9a-f]{6})$/.test(slot))throw new Error('TRADER_SLOT is not valid');
- const c={mode,slot,real:mode==='real',
+ /* each sandbox has its own trading rules file and its own lessons */
+ const rulesFile=env.TRADER_RULES||'trader-settings.json',learnedFile=env.TRADER_LEARNED||'trader-learned.json';
+ if(!/^trader-settings(-p[0-9a-f]{6})?\.json$/.test(rulesFile)||!/^trader-learned(-p[0-9a-f]{6})?\.json$/.test(learnedFile))throw new Error('TRADER_RULES or TRADER_LEARNED is not valid');
+ const c={mode,slot,rulesFile,learnedFile,real:mode==='real',
   practiceStart:Math.round(num('PRACTICE_SOL',1,0.01,1000)*LAM),
   reserve:Math.round(num('RESERVE_SOL',0.02,0.005,10)*LAM),
   slip:num('SLIPPAGE_BPS',500,10,3000),sellSlipMax:num('SELL_MAX_SLIPPAGE_BPS',2500,100,5000),impact:num('MAX_PRICE_IMPACT_PCT',5,0.1,25),
@@ -46,9 +49,9 @@ function need(c,keys){if(!c.signer&&keys.includes('appId')&&!c.appId&&!c.secret)
 /* trading rules, same names and ranges as the dashboard sliders; 0 switches a daily limit off */
 const RANGE={sizePct:[1,50],maxPos:[1,12],maxBuys:[0,200],dayLoss:[0,90],tp:[5,200],sl:[3,50],trail:[3,40],hold:[1,120],minLiq:[5000,100000],maxTop10:[10,80],minVol:[1,10],minScore:[20,95],maxDev:[0,30],minLp:[0,100],maxInsPct:[0,60],minDevAge:[0,30],
  maxTop1:[1,50],minHolders:[0,1000],maxWarns:[0,6],maxInsiders:[0,200],liqDrop:[0,80],learn:[0,1]};
-function readRules(dir,D){let given={};const f=path.join(dir,'trader-settings.json');
- if(fs.existsSync(f)){try{given=JSON.parse(fs.readFileSync(f,'utf8'))}catch(e){throw new Error('trader-settings.json is not valid JSON')}if(!given||typeof given!=='object')throw new Error('trader-settings.json is not valid')}
- const out={};for(const[k,[min,max]]of Object.entries(RANGE)){const v=given[k]===undefined?D[k]:given[k];if(typeof v!=='number'||!(v>=min&&v<=max))throw new Error(`trader-settings.json: ${k} must be a number from ${min} to ${max}`);out[k]=v}
+function readRules(dir,D,name='trader-settings.json'){let given={};const f=path.join(dir,name);
+ if(fs.existsSync(f)){try{given=JSON.parse(fs.readFileSync(f,'utf8'))}catch(e){throw new Error(name+' is not valid JSON')}if(!given||typeof given!=='object')throw new Error(name+' is not valid')}
+ const out={};for(const[k,[min,max]]of Object.entries(RANGE)){const v=given[k]===undefined?D[k]:given[k];if(typeof v!=='number'||!(v>=min&&v<=max))throw new Error(`${name}: ${k} must be a number from ${min} to ${max}`);out[k]=v}
  out.off=Array.isArray(given.off)?given.off.filter(k=>typeof k==='string'&&k!=='K'):[]; /* agents switched off on the dashboard, practice only */
  return out}
 const describe=r=>`per trade ${r.sizePct}% of equity · max ${r.maxPos} open · ${r.maxBuys?r.maxBuys+' buys a day':'no daily buy limit'} · ${r.dayLoss?'daily loss limit '+r.dayLoss+'%':'no daily loss limit'} · take profit ${r.tp}% · stop loss ${r.sl}%`;
@@ -88,13 +91,13 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
  const empty=start=>({wallet:c.wallet,start,pos:[],pending:null,closed:[],seen:[],day:'',dayEq:0,dayPnl:0,dayBuys:0,total:0,trades:0,wins:0,buys:0});
  let S=empty(c.real?0:c.practiceStart);
  /* what was learned from rug pulls, kept apart from the trade records and shared by practice and real */
- const LEARNED=path.join(dir,'trader-learned.json');let LN=learn.fresh();
- try{if(fs.existsSync(LEARNED))LN={...LN,...JSON.parse(fs.readFileSync(LEARNED,'utf8'))}}catch(e){throw new Error('trader-learned.json is damaged. Repair it, or delete it to forget the lessons.')}
+ const LEARNED=path.join(dir,c.learnedFile);let LN=learn.fresh();
+ try{if(fs.existsSync(LEARNED))LN={...LN,...JSON.parse(fs.readFileSync(LEARNED,'utf8'))}}catch(e){throw new Error(c.learnedFile+' is damaged. Repair it, or delete it to forget the lessons.')}
  /* rules: yours. cfg: what is enforced, which is yours made stricter by the lessons */
- let rules=readRules(dir,D),shown=JSON.stringify(rules),bad='';
+ let rules=readRules(dir,D,c.rulesFile),shown=JSON.stringify(rules),bad='';
  const enforce=()=>Object.assign(cfg,learn.effective(rules,LN));enforce();
  /* re-read while running; a broken file keeps the last good rules */
- function reload(){try{const r=readRules(dir,D),j=JSON.stringify(r);bad='';if(j!==shown){rules=r;shown=j;enforce();log('new rules: '+describe(r))}}catch(e){if(e.message!==bad)log(e.message+' · keeping the previous rules');bad=e.message}}
+ function reload(){try{const r=readRules(dir,D,c.rulesFile),j=JSON.stringify(r);bad='';if(j!==shown){rules=r;shown=j;enforce();log('new rules: '+describe(r))}}catch(e){if(e.message!==bad)log(e.message+' · keeping the previous rules');bad=e.message}}
  if(fs.existsSync(FILE)){const old=JSON.parse(fs.readFileSync(FILE,'utf8'));S={...S,...old}; /* a damaged file throws: never start over it */
   if(old.trades===undefined){S.trades=S.closed.length;S.wins=S.closed.filter(x=>x.pnl>0).length;S.buys=S.trades+S.pos.length}
   if(c.real&&S.wallet!==c.wallet&&(S.pos.length||S.pending))throw new Error('The saved positions belong to another wallet. Check WALLET_ADDRESS.');S.wallet=c.wallet}

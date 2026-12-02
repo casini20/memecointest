@@ -25,9 +25,9 @@ Collect at least 100 closed trades (shown on the dashboard). If practice loses m
 A Privy wallet still works instead: set `PRIVY_APP_ID`, `PRIVY_APP_SECRET`, run `node trader.js create-wallet`, and leave `PHANTOM_PRIVATE_KEY` out.
 
 ## 3. Switch between practice and real money
-Open the **Wallets** menu on the dashboard (the wallet button in the top bar) and press **Use real money** on the Real money card. It shows the wallet and its balance and asks once. The Real money card is the Phantom account from `PHANTOM_PRIVATE_KEY`; only one real wallet is supported. The same menu makes any number of **prop (practice) wallets**, each with a starting balance you choose and its own saved balance and trades. Trading starts right away. The choice is remembered, so after a restart the bot **continues with real money**.
+The dashboard can hold several **sandboxes** (tabs above the sandbox, **+ Add** to make one). Each is its own bot with its own wallet, results, lessons and trading rules, and all of them trade at the same time. Open a sandbox's wallet menu (the wallet button in the top bar) and press **Use real money** on the Real money card. It shows the wallet and its balance and asks once. The Real money card is the Phantom account from `PHANTOM_PRIVATE_KEY`; **only one sandbox can use real money** at a time. Trading starts right away. The choice is remembered, so after a restart that sandbox **continues with real money**.
 
-To go back, press **Stop**, wait until no positions are open, then pick a prop wallet in the **Wallets** menu. Real and practice trades are kept apart.
+To go back, press **Stop**, wait until no positions are open, then choose Prop money in that sandbox's wallet menu. Real and practice trades are kept apart.
 
 Running `node trader.js` without the dashboard uses `TRADER_MODE=real` in `.env`.
 
