@@ -1,7 +1,8 @@
 /* Learning from rug pulls. Used by trader.js.
    After a losing trade the bot looks at the coin again. If it was a rug, it works out what happened, which check
    could have refused the coin, and makes that check stricter. Lessons only ever make rules stricter than yours,
-   one rule per rug, within the limits below, and never so far that many earlier winners would have been refused.
+   one rule per rug, within the limits below, and never so far that many earlier winners would have been refused,
+   nor when the profit of the earlier winners it would refuse is more than the rug losses it would have stopped.
    This is simple statistics on a few trades, not a prediction: it cannot see a rug that looks like a good coin. */
 'use strict';
 /* rule → the coin detail it checks · min: coin needs at least this · step: size of one change · jump: most it moves
@@ -46,32 +47,46 @@ function isRug(d,rules){return d.flagged||(d.liqFall!=null&&d.liqFall>=60)||(d.p
 const causeOf=d=>d.devSold?'dev dumped':d.pulled?'liquidity pulled':d.holdersSold?'holders dumped':'price collapse';
 
 const blocks=(k,limit,v)=>has(v)&&(TUNE[k].min?v<limit:v>limit);
-/* the rule change that would have refused this coin at the smallest cost in earlier winners; null if none is sensible */
-function pick(feat,cause,now,rugs,winners){
- const found=[];
+/* what tightening rule k from cur to want would have done to the earlier trades: the winners it newly refuses and the
+   profit they made, and the earlier rugs it refuses and what they lost (all in lamports) */
+function effect(k,cur,want,winners,rugs){const f=TUNE[k].f;
+ const won=winners.filter(w=>!blocks(k,cur,w.feat[f])&&blocks(k,want,w.feat[f]));
+ const caught=rugs.filter(r=>blocks(k,want,r.feat[f]));
+ return{lost:won.length,given:won.reduce((s,w)=>s+w.pnl,0),hits:caught.length,saved:caught.reduce((s,r)=>s+r.loss,0)}}
+/* the rule change that would have refused this coin for the best result on the earlier trades. A change is never made
+   when the profit of the winners it would refuse is more than the losses of the rugs it would stop, this one included:
+   on these trades it would have ended with less money. Returns null if no change is sensible, or {money:true} when the
+   only changes that reach this coin fail on that money test. rugs: earlier rugs, not this one. loss: this rug's loss. */
+function pick(feat,cause,now,rugs,winners,loss=0){
+ const found=[];let money=false;
  for(const[k,t]of Object.entries(TUNE)){const v=feat[t.f],cur=now[k];if(!has(v)||!has(cur))continue;
   /* the first step past the coin's own value */
   const want=t.min?(Math.floor(v/t.step)+1)*t.step:(Math.ceil(v/t.step)-1)*t.step;
   const move=t.min?want-cur:cur-want;
   if(move<=0||move>t.jump||(t.min?want>t.limit:want<t.limit))continue;
-  const lost=winners.filter(w=>!blocks(k,cur,w[t.f])&&blocks(k,want,w[t.f])).length;
-  if(winners.length>=4&&lost/winners.length>.25)continue;
-  found.push({k,from:cur,to:want,lost,hits:rugs.filter(r=>blocks(k,want,r[t.f])).length,related:t.causes.includes(cause),size:move/t.jump,exact:true})}
- found.sort((a,b)=>(a.lost-a.hits*.5)-(b.lost-b.hits*.5)||b.related-a.related||a.size-b.size);
+  const e=effect(k,cur,want,winners,rugs);e.saved+=loss;e.hits++;
+  if(winners.length>=4&&e.lost/winners.length>.25)continue;
+  if(e.given>e.saved){money=true;continue}
+  found.push({k,from:cur,to:want,...e,related:t.causes.includes(cause),size:move/t.jump,exact:true})}
+ found.sort((a,b)=>(b.saved-b.given)-(a.saved-a.given)||b.related-a.related||a.size-b.size);
  if(found.length)return found[0];
- /* no single change reaches this coin: move one step where it looked clearly worse than the usual winner */
- if(winners.length<3)return null;
+ /* no single change reaches this coin: move one step where it looked clearly worse than the usual winner.
+    Such a step does not refuse this coin, so only the earlier rugs it refuses count against the winners it costs. */
+ if(winners.length<3)return money?{money}:null;
  const near=[];
  for(const[k,t]of Object.entries(TUNE)){const v=feat[t.f],cur=now[k];if(!has(v)||!has(cur))continue;
-  const list=winners.map(w=>w[t.f]).filter(has).sort((a,b)=>a-b);if(list.length<3)continue;
+  const list=winners.map(w=>w.feat[t.f]).filter(has).sort((a,b)=>a-b);if(list.length<3)continue;
   const mid=list[Math.floor(list.length/2)],worse=t.min?mid-v:v-mid;if(worse<t.step)continue;
   const want=t.min?Math.min(t.limit,cur+t.step):Math.max(t.limit,cur-t.step);if(t.min?want<=cur:want>=cur)continue;
-  const lost=winners.filter(w=>!blocks(k,cur,w[t.f])&&blocks(k,want,w[t.f])).length;if(lost/winners.length>.25)continue;
-  near.push({k,from:cur,to:want,lost,related:t.causes.includes(cause),gap:worse/(Math.abs(mid)||1),exact:false})}
- near.sort((a,b)=>b.related-a.related||a.lost-b.lost||b.gap-a.gap);
- return near[0]||null}
+  const e=effect(k,cur,want,winners,rugs);
+  if(e.lost/winners.length>.25)continue;
+  if(e.given>e.saved){money=true;continue}
+  near.push({k,from:cur,to:want,...e,related:t.causes.includes(cause),gap:worse/(Math.abs(mid)||1),exact:false})}
+ near.sort((a,b)=>b.related-a.related||(b.saved-b.given)-(a.saved-a.given)||b.gap-a.gap);
+ return near[0]||(money?{money}:null)}
 
 const money=(k,v)=>TUNE[k].unit==='$'?'$'+Math.round(v).toLocaleString('en-US'):v+TUNE[k].unit;
+const sol=l=>(l/1e9).toFixed(4)+' SOL';
 /* study one losing trade and update L. Returns the lesson, or null when it was an ordinary loss. */
 function study({L,rules,trade,live,report,closed,now}){
  const d=diagnose(trade,live,report);if(!isRug(d,rules))return null;
@@ -82,15 +97,18 @@ function study({L,rules,trade,live,report,closed,now}){
   if(feat.creator&&!L.creators.includes(feat.creator)){L.creators.push(feat.creator);if(L.creators.length>2000)L.creators.shift();
    lesson.changes.push('this creator wallet is now blocked')}
   const rugged=new Set([...L.lessons.map(x=>x.mint),trade.mint]);
-  const winners=closed.filter(x=>x.feat&&x.pnl>0&&!rugged.has(x.mint)).map(x=>x.feat);
-  const rugs=closed.filter(x=>x.feat&&rugged.has(x.mint)).map(x=>x.feat);
+  const winners=closed.filter(x=>x.feat&&x.pnl>0&&!rugged.has(x.mint)).map(x=>({feat:x.feat,pnl:x.pnl}));
+  /* earlier rugs; this trade is counted on its own below */
+  const rugs=closed.filter(x=>x.feat&&rugged.has(x.mint)&&x.mint!==trade.mint).map(x=>({feat:x.feat,loss:Math.max(0,-(x.pnl||0))}));
+  const loss=Math.max(0,(trade.cost||0)-(trade.got||0));
   const current=effective(rules,L);
   /* an earlier lesson may already refuse this coin */
   const covered=Object.keys(TUNE).find(k=>blocks(k,current[k],feat[TUNE[k].f]));
   if(covered)lesson.changes.push(`${TUNE[covered].label} (now ${money(covered,current[covered])}) would already refuse this coin`);
-  else{const c=trade.feat&&pick(feat,cause,current,rugs,winners);
-   if(c){L.rules[c.k]=c.to;lesson.rule=c.k;
-    lesson.changes.push(`${TUNE[c.k].label}: ${money(c.k,c.from)} → ${money(c.k,c.to)} (${c.exact?'would have refused this coin':'a step toward refusing coins like this'}${winners.length?`; ${c.lost} of ${winners.length} earlier winners would be refused by it`:''})`)}
+  else{const c=trade.feat&&pick(feat,cause,current,rugs,winners,loss);
+   if(c&&c.k){L.rules[c.k]=c.to;lesson.rule=c.k;
+    lesson.changes.push(`${TUNE[c.k].label}: ${money(c.k,c.from)} → ${money(c.k,c.to)} (${c.exact?'would have refused this coin':'a step toward refusing coins like this'}${winners.length?`; ${c.lost} of ${winners.length} earlier winners would be refused by it`:''}; on earlier trades: ${sol(c.saved)} of rug losses stopped vs ${sol(c.given)} of winner profit given up)`)}
+   else if(c&&c.money)lesson.changes.push('no rule change: every change that would refuse coins like this would have given up more profit from earlier winners than it saved on rugs');
    else lesson.changes.push(trade.feat?'no rule change: the checked details looked too much like a normal coin':'no rule change: no details were saved for this trade')}}
  L.lessons.unshift(lesson);if(L.lessons.length>50)L.lessons.length=50;
  return lesson}
