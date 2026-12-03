@@ -304,6 +304,9 @@ dialog select{display:block;width:100%;margin-top:6px;background:var(--bg)}
 <p class="note"></p>
 <dialog id="dlg"><div id="dlgb"></div></dialog>
 <script>
+/* opened through ngrok's free plan, which allows about 20,000 requests a month: refresh less often, not while the
+   tab is hidden, and skip ngrok's warning page on data requests */
+const NGROK=/(^|\.)ngrok(-free)?\.(app|dev|io)$/.test(location.hostname),NGH=NGROK?{'ngrok-skip-browser-warning':'1'}:{};
 window.addEventListener('error',e=>{const v=document.getElementById('vd');if(v)v.textContent='script error: '+e.message});window.addEventListener('unhandledrejection',e=>{const v=document.getElementById('vd');if(v)v.textContent='request error: '+(e.reason&&e.reason.message)});
 /* the bot runs on your server (trader.js); this page shows it and controls it. All amounts are in SOL. */
 const D={minLiq:20000,maxTop10:30,minVol:2,minScore:55,tp:40,sl:15,trail:10,maxPos:4,sizePct:5,hold:30,maxDev:5,minLp:90,maxInsPct:10,minDevAge:3,maxBuys:0,dayLoss:0,maxTop1:10,minHolders:100,maxWarns:2,maxInsiders:20,liqDrop:30,learn:1};
@@ -327,7 +330,7 @@ const AGENTS=[
  {k:'A',name:'ANALYST',desc:'smart money + sentiment'},
  {k:'K',name:'RISK GATE',desc:'limits, cash and quote check'},
 ];
-let S,running=false,shown=0,twId=0;const jf=(u,ms=8000)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);return fetch(u,{signal:c.signal}).finally(()=>clearTimeout(t))};
+let S,running=false,shown=0,twId=0;const jf=(u,ms=8000)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);return fetch(u,{signal:c.signal,headers:NGH}).finally(()=>clearTimeout(t))};
 function equity(){return S.cash+S.pos.reduce((a,p)=>a+p.sh*p.t.price,0)}
 function fresh(){return{recent:[],start:0,cash:0,real:0,today:0,hist:[],pk:0,dd:0,pos:[],closed:[],chips:[],st:AGENTS.map(()=>({p:0,f:0,s:'idle',n:'waiting',h:[]})),exits:0,wins:0,n:0,ent:0,filt:0,chip:'NOT CONNECTED',vd:'waiting for your server…',px:0,queued:0}}
 function tween(to){const id=++twId,from=shown,t0=performance.now();(function f(t){if(id!==twId)return;const k=Math.min(1,(t-t0)/500);shown=from+(to-from)*k;g('bal').textContent=$(shown);if(k<1)requestAnimationFrame(f)})(t0)}
@@ -723,7 +726,7 @@ function closeCoin(){DR=null;g('dr').classList.remove('on');g('ov').classList.re
 async function loadCoin(){const t=DR&&TOK[DR.id];if(!t||!t.addr)return;try{DRD=await(await jf('/api/coin?mint='+t.addr)).json();renderDr()}catch(e){}}
 document.addEventListener('click',e=>{if(e.target.closest('#cdef')){Object.assign(cfg,D);renderCfg();render();SERVER.rules();return}if(e.target.closest('#dx')||e.target.id==='ov')return closeCoin();const r=e.target.closest('[data-id]');if(r&&!e.target.closest('a'))openCoin(r.dataset.id)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeCoin()});
-setInterval(()=>{if(DR)loadCoin()},3000);
+setInterval(()=>{if(DR&&!(NGROK&&document.hidden))loadCoin()},NGROK?15000:3000);
 function renderDr(){if(!DR||DR.cfg)return;if(DR.node)return renderNode(DR.node);const t=TOK[DR.id];if(!t)return;const el=g('dr'),y=el.scrollTop,m=DRD||{},p=S.pos.find(x=>x.t===t),cl=S.closed.find(x=>x.id===t.id);
  const v=m.vol||{},tx=m.tx||{},ch=m.chg||{},st=(a,b)=>`<div><small>${a}</small><b>${b}</b></div>`,bs=k=>tx[k]?tx[k].buys+' / '+tx[k].sells:'–',cg=k=>ch[k]!=null?ch[k]+'%':'–';
  const unr=p?p.sh*t.price-p.cost:0,r=p?(t.price-1)*100:cl?cl.pct:null,h=t.hist&&t.hist.length>1?t.hist:null;let sp='';
@@ -883,13 +886,13 @@ function paint(){FX=O.show!=='sol'&&rate?{code:O.show.toUpperCase(),rate:rate[O.
 async function load(){try{const r=await jf('/api/rate'),j=await r.json();if(r.ok&&j.eur>0&&j.usd>0){rate=j;at=Date.now()}}catch(e){}paint()}
 g('cur').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;O.show=b.dataset.c;if(O.show!=='sol')O.money=O.show;try{localStorage.setItem(MK,JSON.stringify(O))}catch(_){}paint()});
 ['cvs','cvm'].forEach(i=>g(i).addEventListener('input',()=>{last=i;convert()}));
-load();setInterval(load,60000);
+load();setInterval(()=>{if(!(NGROK&&document.hidden))load()},NGROK?300000:60000);
 })();
 /* ---- the connection to your server ---- */
 const SERVER=(()=>{
 const SK='agentdesk:runner';let SB={list:[],max:6},key='',loading=false,dirty=0,sendT=0,lastCoin=null,lastTrade=null,mode='',asked=false,ver=0,on=false;
 try{key=(JSON.parse(localStorage.getItem(SK))||{}).key||''}catch(e){}
-async function call(path,body){if(body&&body.sb===undefined)body={sb:SBID,...body};if(!body)path+=(path.includes('?')?'&':'?')+'sb='+encodeURIComponent(SBID);const r=await fetch(path,{method:body?'POST':'GET',signal:AbortSignal.timeout(body?60000:15000),headers:{Authorization:'Bearer '+key,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
+async function call(path,body){if(body&&body.sb===undefined)body={sb:SBID,...body};if(!body)path+=(path.includes('?')?'&':'?')+'sb='+encodeURIComponent(SBID);const r=await fetch(path,{method:body?'POST':'GET',signal:AbortSignal.timeout(body?60000:15000),headers:{Authorization:'Bearer '+key,...NGH,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
  const j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(j.error||'Server error '+r.status);e.status=r.status;throw e}return j}
 const status=(t,live)=>{g('st').textContent=t;g('lv').style.animationPlayState=live?'running':'paused'};
 const tell=(title,text)=>dlg(title,'<p class="mu">'+esc(text)+'</p>','OK',()=>{});
@@ -978,12 +981,13 @@ enable(false);
 return{rules,mode:setMode,toggle:()=>setMode(mode==='running'?'paused':'running'),
  reset:()=>dlg('Reset this prop account?','<p class="mu">All practice trades, open positions and results on the server will be erased.</p><label>Starting balance (SOL)<input id="rb" type="number" min="0.01" max="1000" step="0.1" value="'+(cfg.start||1)+'"></label>','Reset',async()=>{if(await post('/reset',{start:+g('rb').value||cfg.start||1})){lastCoin=lastTrade=null;load()}}),
  start(){on=true;document.querySelector('.note').textContent='The bot runs on your server and keeps going while this page is closed, until you pause or stop it. Pause means no new buys; open positions still follow the exit rules. Balances are in SOL, based on Jupiter quotes. In real money mode, SOL you add to or take out of the bot wallet also moves the balance line. A connected wallet is view only.';
-  load();setInterval(load,1000)},
+  load();setInterval(()=>{if(!(NGROK&&document.hidden))load()},NGROK?15000:1000);
+  if(NGROK)document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()})},
  /* opened somewhere without your server, for example the Vercel link or the file itself */
  away(){g('wlt').onclick=WALLET.open;delete g('wlt').dataset.srv;status('not connected');const el=g('trader');el.hidden=false;el.innerHTML='<h2>No bot on this address</h2><p class="mu">The bot runs on your own server. Open the dashboard from your server address (http://IP:PORT) to see and control it. Setup is in README.md.</p>';S.vd='open this dashboard from your server address';render();
   document.querySelector('.note').textContent='This address only shows the dashboard. A connected wallet is view only.'}}})();
 S=fresh();render();
-fetch('/server').then(r=>r.ok?r.json():null).catch(()=>null).then(s=>{if(s&&s.server)SERVER.start();else SERVER.away()});
+fetch('/server',{headers:NGH}).then(r=>r.ok?r.json():null).catch(()=>null).then(s=>{if(s&&s.server)SERVER.start();else SERVER.away()});
 </script>
 </body>
 </html>

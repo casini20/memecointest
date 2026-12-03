@@ -5,5 +5,6 @@
   "description": "Meme coin bot (practice or real) with its dashboard",
   "main": "runner.js",
   "scripts": { "start": "node runner.js" },
-  "engines": { "node": ">=18" }
+  "engines": { "node": ">=18" },
+  "optionalDependencies": { "@ngrok/ngrok": "1.6.0" }
 }

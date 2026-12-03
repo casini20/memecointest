@@ -15,20 +15,27 @@ The bot runs on your own server, all the time. The dashboard (served by that ser
 4. Set the startup file (`JS_FILE`) to `runner.js` and press **Start**.
 5. Open `http://IP:PORT` (your server's address) and enter the `RUNNER_KEY` once.
 
-## If the address does not load: https through Cloudflare
-Some hosts do not let web visitors reach your port. A Cloudflare "quick tunnel" can get around that and gives an encrypted `https://` address. First check that your host's rules allow it.
+## A fixed https address: ngrok (free)
+Wallets only work over `https://`, and some hosts do not let web visitors reach your port. A free ngrok account comes with one `https://` address of its own that **never changes**, and the bot can connect it to the dashboard.
 
-1. Add this line to `.env`:
+1. Make a free account at https://ngrok.com
+2. In the ngrok dashboard, copy your **authtoken** (Getting Started → Your Authtoken) and your address (Domains, something like `abc-def.ngrok-free.app`).
+3. Add these lines to `.env`:
 
-       TUNNEL=cloudflare
+       TUNNEL=ngrok
+       NGROK_AUTHTOKEN=your-authtoken
+       NGROK_DOMAIN=abc-def.ngrok-free.app
 
-2. Restart. The first start downloads Cloudflare's `cloudflared` program (about 40 MB) and checks that it is exactly the expected file.
-3. The console shows `tunnel: YOUR DASHBOARD: https://....trycloudflare.com`. Open that address and enter your key.
+4. Make sure `npm install` runs next to `runner.js`. It adds ngrok's official package (`@ngrok/ngrok`). Many Node hosts, Wispbyte included, do this at every start when `package.json` is there.
+5. Restart. The console shows `tunnel: YOUR DASHBOARD: https://abc-def.ngrok-free.app (stays the same)`. Bookmark it and enter your key.
 
-- The address **changes at every restart**. Take the new one from the console.
+- The first time you open it, ngrok shows a warning page. Press **Visit Site**; ngrok remembers that for 7 days in that browser.
+- The free plan allows about **20,000 requests a month**. So on the ngrok address the dashboard refreshes every 15 seconds instead of every second, and not at all while its tab is hidden. That is roughly 80 hours of an open dashboard a month. The bot itself keeps trading all the time; only the page refreshes less.
 - Anyone who has the address can open the page; the data and controls still need your key.
-- Quick tunnels have no uptime guarantee and Cloudflare means them for testing. The program also uses some of your server's memory.
-- If the tunnel fails, the bot keeps running. Remove the line to switch it off.
+- Keep your authtoken secret, like everything in `.env`.
+- If the tunnel fails, the bot keeps running and tries again. Remove the lines to switch it off.
+
+`TUNNEL=cloudflare` still works too: a Cloudflare "quick tunnel" with no account, but its address changes at every restart and Cloudflare means it for testing.
 
 ## Balance in money
 Under **Balance** you can switch the dashboard's amounts between SOL, euros and dollars, and convert amounts either way. The bot's log lines and the CSV export stay in SOL. It uses the Coinbase price, refreshed every minute, so money values are approximate. The bot itself always works in SOL.
@@ -85,7 +92,7 @@ A Vercel deployment (Framework Preset **Other**) only shows the dashboard and th
 | `learn.js` | Studies rug pulls and tightens the rules |
 | `wallet.js` | Signs trades with the bot wallet's private key |
 | `feeds.js` | Market data from GeckoTerminal, DexScreener and RugCheck |
-| `tunnel.js` | Optional https address through Cloudflare |
+| `tunnel.js` | Optional https address: a fixed one through ngrok, or Cloudflare's quick tunnel |
 | `public/index.html` | The dashboard |
 
 The only place for the bot wallet's private key is `.env` on your server (see REAL_TRADING.md). Never put a wallet private key, an app secret or `.env` in this repo, in the page, or in public environment variables.

@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /* Agent Sandbox server: runs the bot (trader.js) all the time, with or without a browser open, and serves the
-   dashboard that shows and controls it: practice or real money, pause, stop, reset, trading rules. Needs Node 18+. No packages.
+   dashboard that shows and controls it: practice or real money, pause, stop, reset, trading rules. Needs Node 18+. No packages (TUNNEL=ngrok uses one, see package.json).
    Settings (environment variables, or a file named .env next to this file, one NAME=value per line):
      RUNNER_KEY       a long secret; the dashboard asks for it once
      JUPITER_API_KEY  the bot needs it to get prices (practice) and to trade (real). Other settings: REAL_TRADING.md
      PORT             default 8787 (SERVER_PORT, set by game-style panels such as Pterodactyl, also works)
-     TUNNEL           optional: cloudflare gives the dashboard an https address (see tunnel.js)
+     TUNNEL           optional https address for the dashboard: ngrok (fixed, needs NGROK_AUTHTOKEN and NGROK_DOMAIN)
+                      or cloudflare (changes at every start). See tunnel.js
      STATE_FILE       default runner-state.json next to this file (pause/stop and rules) */
 'use strict';
 const http=require('http'),fs=require('fs'),crypto=require('crypto'),path_=require('path'),zlib=require('zlib');
@@ -152,4 +153,5 @@ for(const x of sbs)shareRules(x);
 persist();
 for(const sig of['SIGINT','SIGTERM'])process.on(sig,()=>{persist();for(const r of rt.values())if(r.trader)r.trader.saveView(true);process.exit(0)});
 server.listen(PORT,'0.0.0.0',()=>{console.log('server listening on port',PORT);for(const x of sbs)startTrader(x);
- if(process.env.TUNNEL==='cloudflare')require('./tunnel.js').start(PORT)});
+ const tunnel=(process.env.TUNNEL||'').trim().toLowerCase();
+ if(tunnel==='cloudflare')require('./tunnel.js').start(PORT);else if(tunnel==='ngrok')require('./tunnel.js').startNgrok(PORT)});

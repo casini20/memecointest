@@ -1,4 +1,5 @@
-/* Optional https address for the dashboard through a Cloudflare "quick tunnel" (TUNNEL=cloudflare in .env).
+/* Optional https address for the dashboard. TUNNEL=ngrok: a fixed address, see startNgrok at the end.
+   TUNNEL=cloudflare: a Cloudflare "quick tunnel".
    Downloads Cloudflare's official cloudflared program once, checks it is exactly the expected file, and runs it.
    The address is random and changes at every start. A tunnel problem never stops the bot. */
 'use strict';
@@ -41,4 +42,26 @@ function start(port,{dir=__dirname,files=FILES,arch=process.arch,platform=proces
   p.on('error',e=>ended(e.message));p.on('close',code=>ended('cloudflared ended with code '+code))}
  const stop=()=>{stopped=true;clearTimeout(timer);if(child)child.kill()};
  process.on('exit',stop);run();return{stop}}
-module.exports={start,VERSION,FILES};
+
+/* A fixed https address through ngrok (TUNNEL=ngrok in .env). A free ngrok account comes with one address of its own
+   that never changes (something.ngrok-free.app or .ngrok-free.dev). Needs NGROK_AUTHTOKEN from dashboard.ngrok.com,
+   and NGROK_DOMAIN set to that address. Uses ngrok's official package @ngrok/ngrok, which npm install adds. The
+   connection comes back by itself after a network problem. A tunnel problem never stops the bot. */
+function startNgrok(port,{token=process.env.NGROK_AUTHTOKEN,domain=process.env.NGROK_DOMAIN,load=()=>require('@ngrok/ngrok'),log=m=>console.log('tunnel:',m),retryMs=30000}={}){
+ let stopped=false,timer=null,delay=retryMs,listener=null;const off={stop(){}};
+ token=(token||'').trim();domain=(domain||'').trim().replace(/^https?:\/\//,'').replace(/\/.*$/,'');
+ if(!token){log('not started: put NGROK_AUTHTOKEN=your-token in .env (find it at dashboard.ngrok.com)');return off}
+ let ngrok;try{ngrok=load()}catch(e){log('not started: the ngrok package is missing. Run npm install next to runner.js (many hosts do this at every start), then restart.');return off}
+ const again=()=>{if(stopped)return;log(`trying again in ${Math.round(delay/1000)}s (the bot keeps running)`);timer=setTimeout(run,delay);delay=Math.min(delay*2,retryMs*20)};
+ async function run(){if(stopped)return;
+  try{const l=await ngrok.forward({addr:'127.0.0.1:'+port,authtoken:token,...(domain?{domain}:{})});
+   if(stopped){l.close().catch(()=>{});return}
+   listener=l;delay=retryMs;log('YOUR DASHBOARD:  '+l.url()+'   (stays the same)');
+   if(!domain)log('tip: put NGROK_DOMAIN='+l.url().replace(/^https?:\/\//,'')+' in .env so the address is always this one')}
+  catch(e){const m=String((e&&e.message)||e).replace(/\s+/g,' ').slice(0,300);log('could not connect to ngrok: '+m);
+   if(/ERR_NGROK_(105|107|4018)\b|authtoken|authentication/i.test(m))log('check NGROK_AUTHTOKEN in .env');
+   else if(/ERR_NGROK_334\b|already online/i.test(m))log('this address is still in use, often by the previous start. It frees up within a minute.');
+   again()}}
+ const stop=()=>{stopped=true;clearTimeout(timer);if(listener)listener.close().catch(()=>{})};
+ process.on('exit',stop);run();return{stop}}
+module.exports={start,startNgrok,VERSION,FILES};
