@@ -248,6 +248,53 @@ dialog select{display:block;width:100%;margin-top:6px;background:var(--bg)}
 .calc{display:flex;align-items:center;gap:8px;width:100%;max-width:420px;margin:12px 0 6px}.calc i{font-style:normal;color:var(--mu)}
 .calc label{flex:1;min-width:0;display:flex;align-items:center;border:1px solid var(--ln2);border-radius:10px;padding-right:10px}.calc label:focus-within{border-color:var(--tx)}
 .calc input{flex:1;min-width:0;width:100%;border:0;background:none;padding:8px 10px;outline:0}.calc span{font:500 10.5px "IBM Plex Mono",monospace;color:var(--mu)}
+/* journal */
+.tabs{display:flex;align-items:center;gap:10px;min-width:0}.tabs .sbt{flex:1;min-width:0}
+.vw{flex:none;margin-left:auto}.vw button{padding:9px 18px;font-size:12.5px;white-space:nowrap}
+#jr{display:none}body.jv #jr{display:block}body.jv main>.stage,body.jv main>.duo,body.jv #lsn{display:none!important}
+.jr{padding:0;overflow:hidden}
+.jrh{display:flex;justify-content:space-between;align-items:flex-end;gap:14px 24px;flex-wrap:wrap;padding:20px clamp(16px,2vw,28px)}
+.jrh .mu{display:block;margin-top:4px;font-size:12.5px}.jrh .jwarn{color:var(--dn)}
+.jrn{display:flex;align-items:center;gap:8px}.jrn b{min-width:150px;text-align:center;font-weight:500;font-size:15px}.jrn .ib{padding:0 13px}
+.pfg.jrk{grid-template-columns:repeat(6,minmax(0,1fr))}.pfg.jall{grid-template-columns:repeat(5,minmax(0,1fr))}
+.jrw{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,380px);border-top:1px solid var(--ln)}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr)) minmax(0,1.1fr);gap:6px;padding:16px clamp(12px,1.6vw,22px) 18px;align-content:start}
+.cal .hd{font:500 10.5px "IBM Plex Mono",monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--mu);padding:0 4px 2px}
+.cd{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:4px;min-height:92px;padding:9px 10px;border:1px solid var(--ln);border-radius:10px;background:var(--sf);color:var(--tx);text-align:left;font:inherit;cursor:pointer;min-width:0}
+.cd:hover{border-color:var(--ln2)}.cd>span{font:500 11px "IBM Plex Mono",monospace;color:var(--mu)}
+.cd b{font-weight:500;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.cd small{font-size:11px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.cd.up{background:color-mix(in srgb,var(--up) var(--t),var(--sf));border-color:color-mix(in srgb,var(--up) 35%,var(--ln))}.cd.up b{color:var(--up)}
+.cd.dn{background:color-mix(in srgb,var(--dn) var(--t),var(--sf));border-color:color-mix(in srgb,var(--dn) 35%,var(--ln))}.cd.dn b{color:var(--dn)}
+.cd.e{background:none}.cd.o{visibility:hidden}.cd .ps{display:none}
+.cd.td>span{color:var(--tx);font-weight:600}.cd.td>span:after{content:" today";font-weight:400;color:var(--mu)}
+.cd.on{outline:2px solid var(--tx);outline-offset:1px}
+.wk{display:flex;flex-direction:column;justify-content:center;gap:2px;min-height:92px;padding:9px 12px;border-radius:10px;background:var(--sf2);min-width:0}
+.wk small{font:500 10px "IBM Plex Mono",monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--mu)}
+.wk b{font-weight:500;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wk span{font-size:11px;color:var(--mu)}
+.jrd{border-left:1px solid var(--ln);padding:18px clamp(16px,1.6vw,22px);min-width:0;display:flex;flex-direction:column;gap:12px}
+.jrd .ey b{font-weight:500;font-size:15px;white-space:nowrap}
+.jds{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--ln);border:1px solid var(--ln);border-radius:10px;overflow:hidden}
+.jds div{background:var(--sf);padding:9px 12px;min-width:0}
+.jds small,.jch .lb{display:block;font:500 10px "IBM Plex Mono",monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--mu)}
+.jds b{display:block;font-weight:500;font-size:14px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jtl{overflow:auto;max-height:560px}
+.jt{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 10px;align-items:center;padding:10px 2px;border-top:1px solid var(--ln)}
+.jt b{font-weight:500}.jt small{display:block;color:var(--mu);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jt>b:last-child{min-width:92px;text-align:right}
+.jnote{font-size:12px;color:var(--mu);margin:0}.jnote.dn{color:var(--dn)}
+.jah{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;padding:18px clamp(16px,2vw,28px) 14px;border-top:1px solid var(--ln)}
+.jch{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);border-top:1px solid var(--ln)}
+.jch>div{padding:16px clamp(16px,2vw,28px) 18px;min-width:0}.jch>div+div{border-left:1px solid var(--ln)}
+.jcum svg{display:block;width:100%;height:160px;margin-top:12px}.jcum .ax{display:flex;justify-content:space-between;font:10.5px "IBM Plex Mono",monospace;color:var(--mu);margin-top:6px}
+.jwd{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;height:160px;margin-top:12px}
+.jwd div{display:grid;grid-template-rows:1fr 1fr auto;min-width:0;text-align:center}
+.jwd i{display:block;width:100%;border-radius:3px}.jwd i.a{align-self:end;background:var(--up)}.jwd i.b{align-self:start;background:var(--dn)}
+.jwd span{font:10px "IBM Plex Mono",monospace;color:var(--mu);padding-top:6px;border-top:1px solid var(--ln2)}
+@media(max-width:1100px){.jrw{grid-template-columns:minmax(0,1fr)}.jrd{border-left:0;border-top:1px solid var(--ln)}.pfg.jrk,.pfg.jall{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:640px){.tabs{flex-wrap:wrap}.vw{margin-left:0;width:100%}.cal{grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;padding:10px}.cal .hw,.wk{display:none}
+ .cal .hd{letter-spacing:.04em;padding:0 2px}.cd{min-height:52px;padding:5px;border-radius:7px;gap:2px}.cd .pv,.cd small{display:none}.cd .ps{display:block;font-size:10.5px}.cd>span{font-size:10px}.cd.td>span:after{content:""}
+ .pfg.jrk,.pfg.jall{grid-template-columns:repeat(2,minmax(0,1fr))}.jch{grid-template-columns:minmax(0,1fr)}.jch>div+div{border-left:0;border-top:1px solid var(--ln)}.jrn{width:100%}.jrn b{min-width:0;flex:1}}
 </style>
 </head>
 <body>
@@ -258,7 +305,7 @@ dialog select{display:block;width:100%;margin-top:6px;background:var(--bg)}
   <div class="ct"><button id="run" class="ib p"></button><button id="stp" class="ib" title="Stop: sell everything"></button><button id="wlt" class="ib" title="Wallets"></button><span class="sp"></span><button id="rst" class="ib" title="Reset the practice account"></button></div>
 </header>
 <main>
-<nav id="sbt" class="sbt" aria-label="Sandboxes" hidden></nav>
+<div class="tabs"><nav id="sbt" class="sbt" aria-label="Sandboxes" hidden></nav><div class="seg vw" id="vw" role="tablist" aria-label="View"><button data-v="dash" role="tab" class="on" aria-selected="true">Dashboard</button><button data-v="journal" role="tab" aria-selected="false">Journal</button></div></div>
 <div class="stage">
 <section class="sec sbx" id="sbx" aria-label="Agent sandbox">
   <div class="sbh">
@@ -300,6 +347,7 @@ dialog select{display:block;width:100%;margin-top:6px;background:var(--bg)}
 </section>
 </div>
 <section class="sec lsn" id="lsn" hidden></section>
+<section class="sec jr" id="jr" aria-label="Journal"></section>
 </main>
 <p class="note"></p>
 <dialog id="dlg"><div id="dlgb"></div></dialog>
@@ -980,14 +1028,126 @@ const setMode=async m=>{if(!key)return ask();if(await post('/mode',{mode:m}))loa
 enable(false);
 return{rules,mode:setMode,toggle:()=>setMode(mode==='running'?'paused':'running'),
  reset:()=>dlg('Reset this prop account?','<p class="mu">All practice trades, open positions and results on the server will be erased.</p><label>Starting balance (SOL)<input id="rb" type="number" min="0.01" max="1000" step="0.1" value="'+(cfg.start||1)+'"></label>','Reset',async()=>{if(await post('/reset',{start:+g('rb').value||cfg.start||1})){lastCoin=lastTrade=null;load()}}),
+ call:p=>call(p),online:()=>on,
  start(){on=true;document.querySelector('.note').textContent='The bot runs on your server and keeps going while this page is closed, until you pause or stop it. Pause means no new buys; open positions still follow the exit rules. Balances are in SOL, based on Jupiter quotes. In real money mode, SOL you add to or take out of the bot wallet also moves the balance line. A connected wallet is view only.';
   load();setInterval(()=>{if(!(NGROK&&document.hidden))load()},NGROK?15000:1000);
   if(NGROK)document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()})},
  /* opened somewhere without your server, for example the Vercel link or the file itself */
  away(){g('wlt').onclick=WALLET.open;delete g('wlt').dataset.srv;status('not connected');const el=g('trader');el.hidden=false;el.innerHTML='<h2>No bot on this address</h2><p class="mu">The bot runs on your own server. Open the dashboard from your server address (http://IP:PORT) to see and control it. Setup is in README.md.</p>';S.vd='open this dashboard from your server address';render();
   document.querySelector('.note').textContent='This address only shows the dashboard. A connected wallet is view only.'}}})();
+/* ---- journal: a calendar with the result of every day, from the day totals the bot keeps ---- */
+const JOURNAL=(()=>{
+const VWK='agentdesk:view';let view='dash';try{if(localStorage.getItem(VWK)==='journal')view='journal'}catch(e){}
+let J=null,month='',sel='',day=null,dayKey='',loadedSb=null,busy=false,err='',checked=false,last=0;
+const MON=['January','February','March','April','May','June','July','August','September','October','November','December'],WD=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const tn=n=>n>1e-9?'up':n<-1e-9?'dn':'mu',sgd=(n,d)=>(n>=0?'+':'')+$(n,d),dash='–';
+/* short amount for the small calendar cells on a phone */
+const short=n=>{const v=FX?n*FX.rate:n,a=Math.abs(v);return(v>=0?'+':'-')+a.toLocaleString('en-US',{maximumFractionDigits:a>=100?0:a>=10?1:2})};
+const hold=ms=>ms<6e4?Math.round(ms/1e3)+'s':ms<36e5?Math.round(ms/6e4)+'m':(ms/36e5).toFixed(1)+'h';
+const ymd=(y,m,d)=>`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+const nice=(k,o)=>new Date(k+'T12:00:00Z').toLocaleDateString('en-GB',{timeZone:'UTC',...o});
+const box=(l,v,sub,cls='')=>`<div><small>${l}</small><b class="${cls}">${v}</b><span>${sub}</span></div>`;
+const rate=(a,b)=>b?Math.round(a/b*100)+'%':dash;
+function show(v){view=v;document.body.classList.toggle('jv',v==='journal');
+ g('vw').querySelectorAll('button').forEach(b=>{const on=b.dataset.v===v;b.classList.toggle('on',on);b.setAttribute('aria-selected',on)});
+ try{localStorage.setItem(VWK,v)}catch(e){}if(v==='journal'){window.scrollTo(0,0);paint();load()}}
+g('vw').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&b.dataset.v)show(b.dataset.v)});
+async function load(){if(view!=='journal'||busy||!checked||!SERVER.online())return paint();busy=true;last=Date.now();const sb=SBID;
+ try{const j=await SERVER.call('/journal');if(sb!==SBID)return;
+  if(loadedSb!==sb){loadedSb=sb;month='';sel='';day=null;dayKey=''}J=j;err='';
+  if(!month)month=j.today.slice(0,7);
+  if(!sel){const mine=Object.keys(j.days).filter(k=>k.startsWith(month)).sort();sel=j.days[j.today]||!mine.length?j.today:mine[mine.length-1]}
+  paint();loadDay(sel===j.today||dayKey!==sel)}
+ catch(e){err=e.message;paint()}finally{busy=false}}
+async function loadDay(force){if(!sel||!J||(!force&&dayKey===sel))return;const want=sel,sb=SBID;if(dayKey!==want){day=null;paintDay()}
+ if(!J.days[want]){day={date:want,trades:[],missing:0};dayKey=want;return paintDay()}
+ try{const d=await SERVER.call('/journal/day?date='+want);if(want===sel&&sb===SBID){day=d;dayKey=want}}
+ catch(e){if(want===sel){day={date:want,trades:[],missing:0,note:e.message};dayKey=want}}paintDay()}
+function frame(){g('jr').innerHTML=`<div class="jrh"><div><h2>Journal</h2><span class="mu" id="jrs"></span></div>
+ <div class="jrn"><button class="ib" id="jrp" aria-label="Previous month">‹</button><b id="jrm"></b><button class="ib" id="jrx" aria-label="Next month">›</button><button class="ib" id="jrt">Today</button></div></div>
+ <div class="pfg jrk" id="jrk"></div><div class="jrw"><div class="cal" id="cal"></div><aside class="jrd" id="jrd" aria-live="polite"></aside></div>
+ <div class="jah"><h2>All time</h2><span class="mu" id="jras"></span></div><div class="pfg jall" id="jall"></div>
+ <div class="jch"><div class="jcum"><span class="lb">Result over time, by day</span><div id="jcum"></div></div><div><span class="lb">Result by weekday</span><div class="jwd" id="jwd"></div></div></div>`}
+g('jr').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!J)return;
+ if(b.dataset.day){sel=b.dataset.day;paintCal();loadDay(true);return}
+ const[y,m]=month.split('-').map(Number);
+ if(b.id==='jrp'||b.id==='jrx'){const t=new Date(Date.UTC(y,m-1+(b.id==='jrp'?-1:1),1));month=ymd(t.getUTCFullYear(),t.getUTCMonth()+1,1).slice(0,7);paint()}
+ if(b.id==='jrt'){month=J.today.slice(0,7);sel=J.today;paint();loadDay(true)}});
+function paint(){if(view!=='journal')return;const el=g('jr');
+ if(checked&&!SERVER.online()){delete el.dataset.f;el.innerHTML='<div class="jrh"><div><h2>Journal</h2><span class="mu">The journal comes from the bot on your server. Open the dashboard from your server address to see it.</span></div></div>';return}
+ if(!J){delete el.dataset.f;el.innerHTML=`<div class="jrh"><div><h2>Journal</h2><span class="mu${err?' jwarn':''}">${err?esc(err):'loading…'}</span></div></div>`;return}
+ if(!el.dataset.f){el.dataset.f=1;frame()}
+ const where=J.store==='supabase'?'every trade is saved in Supabase':`the server file keeps the last ${J.kept} trades`;
+ g('jrs').innerHTML=`Days in ${esc(J.tz)} · ${where}`+(J.storeError?`<span class="jwarn"> · ${esc(J.storeError)}${J.unsaved?` (${J.unsaved} trades waiting)`:''}</span>`:'');
+ const[y,m]=month.split('-').map(Number);g('jrm').textContent=MON[m-1]+' '+y;paintCal();paintDay();paintAll()}
+function paintCal(){const[y,m]=month.split('-').map(Number),nd=new Date(Date.UTC(y,m,0)).getUTCDate(),lead=(new Date(Date.UTC(y,m-1,1)).getUTCDay()+6)%7;
+ const keys=Array.from({length:nd},(_,i)=>ymd(y,m,i+1)),act=keys.map(k=>J.days[k]).filter(Boolean),mx=Math.max(1e-9,...act.map(d=>Math.abs(d.p)));
+ let h=WD.map(d=>`<div class="hd">${d}</div>`).join('')+'<div class="hd hw">Week</div>';
+ const cells=[...Array(lead).fill(null),...keys];while(cells.length%7)cells.push(null);
+ for(let w=0;w<cells.length/7;w++){const row=cells.slice(w*7,w*7+7);let wp=0,wn=0;
+  for(const k of row){if(!k){h+='<div class="cd o"></div>';continue}const d=J.days[k],n=+k.slice(8),cl=(k===sel?' on':'')+(k===J.today?' td':'');
+   if(!d){h+=`<button class="cd e${cl}" data-day="${k}" aria-label="${nice(k,{day:'numeric',month:'long'})}, no trades"><span>${n}</span></button>`;continue}
+   wp+=d.p;wn+=d.n;const t=Math.round(8+30*Math.min(1,Math.abs(d.p)/mx));
+   h+=`<button class="cd ${tn(d.p)}${cl}" style="--t:${t}%" data-day="${k}"><span>${n}</span><b class="pv">${sgd(d.p,3)}</b><b class="ps">${short(d.p)}</b><small>${d.n} trade${d.n>1?'s':''} · ${rate(d.w,d.n)}</small></button>`}
+  h+=`<div class="wk"><small>Week ${w+1}</small>${wn?`<b class="${tn(wp)}">${sgd(wp,3)}</b><span>${wn} trade${wn>1?'s':''}</span>`:'<span>no trades</span>'}</div>`}
+ g('cal').innerHTML=h;
+ /* this month in numbers */
+ const P=act.reduce((a,d)=>a+d.p,0),N=act.reduce((a,d)=>a+d.n,0),W=act.reduce((a,d)=>a+d.w,0),gd=act.filter(d=>d.p>0).length,rd=act.filter(d=>d.p<0).length;
+ const ks=keys.filter(k=>J.days[k]),best=ks.reduce((b,k)=>!b||J.days[k].p>J.days[b].p?k:b,null),worst=ks.reduce((b,k)=>!b||J.days[k].p<J.days[b].p?k:b,null);
+ g('jrk').innerHTML=box('This month',act.length?sgd(P):dash,act.length?`${act.length} trading day${act.length>1?'s':''}`:'no trades this month',act.length?tn(P):'')+
+  box('Green / red days',act.length?`<span class="up">${gd}</span> / <span class="dn">${rd}</span>`:dash,act.length?rate(gd,act.length)+' of days in profit':'–')+
+  box('Trades',N||dash,N?`${rate(W,N)} won · ${W} of ${N}`:'–')+
+  box('Average day',act.length?sgd(P/act.length):dash,'per trading day',act.length?tn(P):'')+
+  box('Best day',best?sgd(J.days[best].p):dash,best?nice(best,{weekday:'short',day:'numeric',month:'short'}):'–',best?tn(J.days[best].p):'')+
+  box('Worst day',worst?sgd(J.days[worst].p):dash,worst?nice(worst,{weekday:'short',day:'numeric',month:'short'}):'–',worst?tn(J.days[worst].p):'')}
+function paintDay(){const el=g('jrd');if(!el||!J)return;const k=sel,d=J.days[k];
+ let h=`<p class="ey"><span>${nice(k,{weekday:'long',day:'numeric',month:'long'})}</span>${d?`<b class="${tn(d.p)}">${sgd(d.p)}</b>`:''}</p>`;
+ if(!d){el.innerHTML=h+'<p class="jnote">No closed trades on this day.</p>';return}
+ h+=`<div class="jds"><div><small>Trades</small><b>${d.n} <span class="mu">· ${d.w} won</span></b></div><div><small>Win rate</small><b>${rate(d.w,d.n)}</b></div>
+  <div><small>Best trade</small><b class="${tn(d.hi)}">${sgd(d.hi)}</b></div><div><small>Worst trade</small><b class="${tn(d.lo)}">${sgd(d.lo)}</b></div>
+  <div><small>Average trade</small><b class="${tn(d.p)}">${sgd(d.p/d.n)}</b></div><div><small>Average hold</small><b>${hold(d.t/d.n)}</b></div></div>`;
+ if(!day||dayKey!==k)h+='<p class="jnote">loading trades…</p>';
+ else{const time=t=>new Date(t).toLocaleTimeString('en-GB',{timeZone:J.tz,hour:'2-digit',minute:'2-digit'});
+  h+='<div class="jtl">'+day.trades.map(t=>`<div class="jt"><div><b>${esc(t.sym)}</b><small>${time(t.at)} · ${esc(t.why)} · held ${hold(t.dur)}</small></div><span class="pill ${t.pnl>0?'out':'ls'}">${(t.pct>=0?'+':'')+t.pct.toFixed(Math.abs(t.pct)>=100?0:1)}%</span><b class="${tn(t.pnl)}">${sgd(t.pnl)}</b></div>`).join('')+'</div>';
+  if(day.missing)h+=`<p class="jnote">${day.missing} trade${day.missing>1?'s':''} of this day ${day.from==='supabase'?(day.missing>1?'were':'was')+' not found in Supabase':(day.missing>1?'are':'is')+' no longer in the server file'}. ${day.missing>1?'They':'It'} still count${day.missing>1?'':'s'} in the totals.${J.store==='supabase'?'':' With Supabase every trade is kept.'}</p>`;
+  if(day.note)h+=`<p class="jnote dn">${esc(day.note)}</p>`}
+ el.innerHTML=h}
+function paintAll(){const ks=Object.keys(J.days).sort(),D=ks.map(k=>J.days[k]);
+ if(!ks.length){g('jras').textContent='';g('jall').innerHTML=box('Total result',dash,'fills in after the first closed trade');g('jcum').innerHTML='';g('jwd').innerHTML='';return}
+ const sum=f=>D.reduce((a,d)=>a+f(d),0),P=sum(d=>d.p),N=sum(d=>d.n),W=sum(d=>d.w),GW=sum(d=>d.gw),GL=sum(d=>d.gl),T=sum(d=>d.t),gd=D.filter(d=>d.p>0).length;
+ /* runs of green days (days without trades are skipped), and the biggest drop of the running total */
+ let run=0,best=0,cum=0,pk=0,dd=0;const pts=[];
+ for(const d of D){run=d.p>0?run+1:0;best=Math.max(best,run);cum+=d.p;pk=Math.max(pk,cum);dd=Math.max(dd,pk-cum);pts.push(cum)}
+ let cur=0;const up=D[D.length-1].p>0;for(let i=D.length-1;i>=0&&(D[i].p>0)===up;i--)cur++;
+ const hi=Math.max(...D.map(d=>d.hi)),lo=Math.min(...D.map(d=>d.lo));
+ g('jras').textContent=`since ${nice(ks[0],{day:'numeric',month:'long',year:'numeric'})}`;
+ g('jall').innerHTML=box('Total result',sgd(P),`${ks.length} trading day${ks.length>1?'s':''}`,tn(P))+
+  box('Win rate',rate(W,N),`${W} won · ${N-W} lost`)+
+  box('Profit factor',GL>0?(GW/GL).toFixed(2):GW>0?'∞':dash,'money won ÷ money lost',GL>0?(GW>=GL?'up':'dn'):GW>0?'up':'')+
+  box('Average per trade',sgd(P/N),'what a trade made on average',tn(P))+
+  box('Green days',`${gd} / ${ks.length}`,`${rate(gd,ks.length)} of trading days`)+
+  box('Day streak',`${cur} ${up?'green':'red'}`,`longest green run: ${best} day${best===1?'':'s'}`,up?'up':'dn')+
+  box('Max drawdown',dd>1e-9?'-'+$(dd):$(0),'biggest drop of the total, by day',dd>1e-9?'dn':'')+
+  box('Trades per day',(N/ks.length).toFixed(1),`average hold ${hold(T/N)}`)+
+  box('Biggest win',sgd(hi),'single trade',tn(hi))+
+  box('Biggest loss',sgd(lo),'single trade',tn(lo));
+ /* running total by day */
+ const w=600,h=160,lo2=Math.min(0,...pts),hi2=Math.max(0,...pts),sp=hi2-lo2||1,X=i=>pts.length>1?i/(pts.length-1)*w:w/2,Y=v=>h-4-(v-lo2)/sp*(h-8);
+ const line=pts.map((v,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)).join(''),col=P>=0?'var(--up)':'var(--dn)';
+ g('jcum').innerHTML=`<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="Running total by day, now ${esc(sgd(P))}"><line x1="0" x2="${w}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--ln2)" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>
+  <path d="${line}L${X(pts.length-1)} ${Y(0)}L${X(0)} ${Y(0)}Z" fill="${col}" opacity=".12"/><path d="${line}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>
+  <div class="ax"><span>${nice(ks[0],{day:'numeric',month:'short'})}</span><span>${esc(sgd(P))}</span><span>${nice(ks[ks.length-1],{day:'numeric',month:'short'})}</span></div>`;
+ /* total result per weekday */
+ const by=WD.map(()=>({p:0,n:0}));ks.forEach((k,i)=>{const wd=(new Date(k+'T12:00:00Z').getUTCDay()+6)%7;by[wd].p+=D[i].p;by[wd].n++});
+ const m2=Math.max(1e-9,...by.map(b=>Math.abs(b.p)));
+ g('jwd').innerHTML=by.map((b,i)=>{const pc=Math.round(Math.abs(b.p)/m2*100);return`<div title="${WD[i]}: ${b.n?esc(sgd(b.p))+' over '+b.n+' day'+(b.n>1?'s':''):'no trades'}"><i class="a" style="height:${b.p>0?pc:0}%"></i><i class="b" style="height:${b.p<0?pc:0}%"></i><span>${WD[i].slice(0,2)}</span></div>`}).join('')}
+/* follow the money switch under Balance, the chosen sandbox, and refresh now and then */
+g('cur').addEventListener('click',()=>setTimeout(()=>{if(J){paint()}},0));
+setInterval(()=>{if(view!=='journal'||!J||busy)return;if(SBID!==loadedSb)return load();if(!document.hidden&&Date.now()-last>(NGROK?120000:60000))load()},1000);
+document.body.classList.toggle('jv',view==='journal');
+return{ready(){checked=true;if(view==='journal')show('journal');else show('dash')}}})();
 S=fresh();render();
-fetch('/server',{headers:NGH}).then(r=>r.ok?r.json():null).catch(()=>null).then(s=>{if(s&&s.server)SERVER.start();else SERVER.away()});
+fetch('/server',{headers:NGH}).then(r=>r.ok?r.json():null).catch(()=>null).then(s=>{if(s&&s.server)SERVER.start();else SERVER.away();JOURNAL.ready()});
 </script>
 </body>
 </html>

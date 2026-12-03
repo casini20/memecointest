@@ -37,6 +37,54 @@ Wallets only work over `https://`, and some hosts do not let web visitors reach 
 
 `TUNNEL=cloudflare` still works too: a Cloudflare "quick tunnel" with no account, but its address changes at every restart and Cloudflare means it for testing.
 
+## Journal
+The **Journal** tab (top right, next to Dashboard) shows a calendar with the result of every day: P&L, number of trades and win rate, with week totals. Click a day to see its trades. Below the calendar are this month's numbers and all-time stats: total result, win rate, profit factor, green days, day streak, drawdown by day, a running total and the result per weekday.
+
+The bot keeps one small total per day in its state file, so the calendar and stats cover all your trades even after old trades leave the file (it keeps the last 500). Days follow UTC unless you set your time zone in `.env`:
+
+    JOURNAL_TZ=Europe/Amsterdam
+
+Changing the time zone later sorts only the trades still in the file into days again.
+
+### Save every trade in Supabase (optional)
+With Supabase the bot also saves every closed trade in your own database. The file on the server then keeps only the last 200 trades, and the journal shows the trades of any day, however old. It is free for this amount of data.
+
+1. Make a project at https://supabase.com
+2. Open **SQL Editor**, paste this and press **Run**:
+
+       create table if not exists public.trades (
+         id text primary key,
+         sandbox text not null,
+         mode text not null,
+         run text not null,
+         day date not null,
+         at timestamptz not null,
+         sym text,
+         mint text,
+         cost bigint,
+         got bigint,
+         pnl bigint,
+         pnl_sol double precision,
+         why text,
+         dur_ms bigint,
+         feat jsonb,
+         created_at timestamptz not null default now()
+       );
+       create index if not exists trades_by_day on public.trades (sandbox, run, day);
+       alter table public.trades enable row level security;
+
+   Row level security with no rules means only your secret key can read or write the table.
+3. In **Project Settings → API Keys**, copy the **Project URL** and a **secret key** (`sb_secret_...`, or the older `service_role` key).
+4. Add to `.env` and restart:
+
+       SUPABASE_URL=https://your-project.supabase.co
+       SUPABASE_KEY=sb_secret_...
+
+- The trades already in the file are sent on the first start, 100 every few seconds.
+- If Supabase cannot be reached, trades stay in the file and are sent later; the journal header shows the problem.
+- The secret key can read and change your database. Keep it in `.env` only, never in the web page or GitHub.
+- `cost`, `got` and `pnl` are in lamports (1 SOL = 1,000,000,000); `pnl_sol` is the result in SOL. `sandbox` is the sandbox (`practice`, `p…` or `real`) and `run` changes when you reset a practice account.
+
 ## Balance in money
 Under **Balance** you can switch the dashboard's amounts between SOL, euros and dollars, and convert amounts either way. The bot's log lines and the CSV export stay in SOL. It uses the Coinbase price, refreshed every minute, so money values are approximate. The bot itself always works in SOL.
 
@@ -92,6 +140,8 @@ A Vercel deployment (Framework Preset **Other**) only shows the dashboard and th
 | `learn.js` | Studies rug pulls and tightens the rules |
 | `wallet.js` | Signs trades with the bot wallet's private key |
 | `feeds.js` | Market data from GeckoTerminal, DexScreener and RugCheck |
+| `journal.js` | Day totals for the Journal tab |
+| `store.js` | Optional: saves trades in Supabase |
 | `tunnel.js` | Optional https address: a fixed one through ngrok, or Cloudflare's quick tunnel |
 | `public/index.html` | The dashboard |
 

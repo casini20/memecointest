@@ -7,6 +7,8 @@
      PORT             default 8787 (SERVER_PORT, set by game-style panels such as Pterodactyl, also works)
      TUNNEL           optional https address for the dashboard: ngrok (fixed, needs NGROK_AUTHTOKEN and NGROK_DOMAIN)
                       or cloudflare (changes at every start). See tunnel.js
+     JOURNAL_TZ       time zone of the journal's days, default UTC (example: Europe/Amsterdam)
+     SUPABASE_URL     optional, with SUPABASE_KEY: also save every closed trade in Supabase (see store.js)
      STATE_FILE       default runner-state.json next to this file (pause/stop and rules) */
 'use strict';
 const http=require('http'),fs=require('fs'),crypto=require('crypto'),path_=require('path'),zlib=require('zlib');
@@ -137,6 +139,10 @@ const server=http.createServer(async(req,res)=>{try{
  const q=new URLSearchParams(req.url.split('?')[1]||'');
  if(path==='/state'&&req.method==='GET')return send(res,200,snapshot(getSb(q.get('sb'))),req);
  if(path==='/wallets'&&req.method==='GET')return send(res,200,await walletInfo(getSb(q.get('sb'))));
+ /* the journal of one sandbox: day totals, and the trades of one day */
+ if(path.startsWith('/journal')&&req.method==='GET'){const t=R(getSb(q.get('sb')).id).trader;if(!t)throw{code:409,msg:'This sandbox is not running yet.'};
+  if(path==='/journal')return send(res,200,t.journal(),req);
+  if(path==='/journal/day'){try{return send(res,200,await t.dayTrades(q.get('date')),req)}catch(e){throw{code:400,msg:e.message}}}}
  if(req.method==='POST'){const b=await body(req);
   if(path==='/settings'){setRules(getSb(b.sb),b);return send(res,200,{ok:true})}
   if(path==='/mode'){const x=getSb(b.sb);setMode(x,b.mode);return send(res,200,{ok:true,mode:x.mode})}

@@ -12,7 +12,7 @@
    While running: a file named STOP blocks new buys (open positions are still sold by the rules).
    A file named SELLALL sells everything and blocks new buys. */
 'use strict';
-const fs=require('fs'),path=require('path'),strategy=require('./strategy.js'),learn=require('./learn.js'),wallet=require('./wallet.js');
+const fs=require('fs'),path=require('path'),strategy=require('./strategy.js'),learn=require('./learn.js'),wallet=require('./wallet.js'),journal=require('./journal.js');
 const SOL='So11111111111111111111111111111111111111112',LAM=1e9,CAIP='solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp';
 const ADDR=/^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const sol=l=>(l/LAM).toFixed(5)+' SOL',sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -35,9 +35,10 @@ function settings(env){
   slip:num('SLIPPAGE_BPS',500,10,3000),sellSlipMax:num('SELL_MAX_SLIPPAGE_BPS',2500,100,5000),impact:num('MAX_PRICE_IMPACT_PCT',5,0.1,25),
   prio:num('MAX_PRIORITY_FEE_LAMPORTS',1000000,0,10000000),practiceFee:num('PRACTICE_FEE_LAMPORTS',500000,0,10000000),
   jupKey:env.JUPITER_API_KEY||'',jupGap:num('JUPITER_MIN_MS',1100,0,60000),rpc:env.SOLANA_RPC_URL||'https://api.mainnet-beta.solana.com',
-  appId:env.PRIVY_APP_ID||'',secret:env.PRIVY_APP_SECRET||'',walletId:env.PRIVY_WALLET_ID||'',wallet:env.WALLET_ADDRESS||'',
+  tz:(env.JOURNAL_TZ||'UTC').trim(),appId:env.PRIVY_APP_ID||'',secret:env.PRIVY_APP_SECRET||'',walletId:env.PRIVY_WALLET_ID||'',wallet:env.WALLET_ADDRESS||'',
   signer:null};
  /* a key of its own wallet takes the place of Privy. Kept out of sight, so printing the settings cannot show it. */
+ if(!journal.validTz(c.tz))throw new Error('JOURNAL_TZ is not a known time zone (example: Europe/Amsterdam)');
  if(env.PHANTOM_PRIVATE_KEY){const w=wallet.load(env.PHANTOM_PRIVATE_KEY);Object.defineProperty(c,'signer',{value:w,enumerable:false});c.wallet=w.address}
  return c}
 const walletKeys=c=>c.signer?[]:['appId','secret','walletId','wallet'];
@@ -86,9 +87,11 @@ function services(c,fetchFn){
   blockhash:async()=>(await rpc('getLatestBlockhash',[{commitment:'finalized'}])).value.blockhash}}
 
 /* ---------- trader ---------- */
-function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=150000,retryMs=1500,studyMs=180000,noRouteMs=300000,control=()=>false}){
+function createTrader({c,api,feeds,dir,store=null,now=Date.now,log=console.log,pendingMs=150000,retryMs=1500,studyMs=180000,noRouteMs=300000,control=()=>false}){
  const {D,AGENTS,cfg}=strategy(),FILE=path.join(dir,`trader-state-${c.slot}.json`),flag=n=>fs.existsSync(path.join(dir,n))||control(n);
- const empty=start=>({wallet:c.wallet,start,pos:[],pending:null,closed:[],seen:[],day:'',dayEq:0,dayPnl:0,dayBuys:0,total:0,trades:0,wins:0,buys:0});
+ /* run: changes at every reset, so saved trades of an earlier practice account stay apart. days: the journal totals */
+ const empty=start=>({wallet:c.wallet,start,pos:[],pending:null,closed:[],seen:[],day:'',dayEq:0,dayPnl:0,dayBuys:0,total:0,trades:0,wins:0,buys:0,run:'r'+now().toString(36),days:{},tz:c.tz});
+ const dayOf=journal.dayKey(c.tz);
  let S=empty(c.real?0:c.practiceStart);
  /* what was learned from rug pulls, kept apart from the trade records and shared by practice and real */
  const LEARNED=path.join(dir,c.learnedFile);let LN=learn.fresh();
@@ -100,6 +103,8 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
  function reload(){try{const r=readRules(dir,D,c.rulesFile),j=JSON.stringify(r);bad='';if(j!==shown){rules=r;shown=j;enforce();log('new rules: '+describe(r))}}catch(e){if(e.message!==bad)log(e.message+' · keeping the previous rules');bad=e.message}}
  if(fs.existsSync(FILE)){const old=JSON.parse(fs.readFileSync(FILE,'utf8'));S={...S,...old}; /* a damaged file throws: never start over it */
   if(old.trades===undefined){S.trades=S.closed.length;S.wins=S.closed.filter(x=>x.pnl>0).length;S.buys=S.trades+S.pos.length}
+  /* the journal starts from the trades still in the file; a new time zone sorts them into days again */
+  if(old.days===undefined||old.tz!==c.tz){S.days=journal.build(S.closed,dayOf);S.tz=c.tz}
   if(c.real&&S.wallet!==c.wallet&&(S.pos.length||S.pending))throw new Error('The saved positions belong to another wallet. Check WALLET_ADDRESS.');S.wallet=c.wallet}
  const write=(f,data)=>{fs.writeFileSync(f+'.tmp',data);fs.renameSync(f+'.tmp',f)};
  const save=()=>write(FILE,JSON.stringify(S,null,1));
@@ -135,11 +140,40 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
   if(rules.maxBuys>0&&S.dayBuys>=rules.maxBuys)return'daily buy limit reached';return''}
 
  function finish(p,got,why){const pnl=got-p.cost;roll();S.dayPnl+=pnl;S.total+=pnl;S.pos=S.pos.filter(x=>x.mint!==p.mint);S.pending=null;S.trades++;if(pnl>0)S.wins++;
-  S.closed.unshift({at:now(),sym:p.sym,mint:p.mint,cost:p.cost,got,pnl,why,dur:now()-p.t0,feat:p.feat,liq0:p.liq0,px0:p.px0});S.closed.length=Math.min(S.closed.length,500);save();
+  const x={at:now(),sym:p.sym,mint:p.mint,cost:p.cost,got,pnl,why,dur:now()-p.t0,feat:p.feat,liq0:p.liq0,px0:p.px0};x.id=tradeId(x);
+  S.closed.unshift(x);journal.add(S.days,dayOf(x.at),x);trimClosed();save();synced=0;
   /* every losing trade gets a second look a few minutes later, when a rug has become visible */
   if(pnl<0&&!why.startsWith('no longer in wallet')){LN.queue.push({mint:p.mint,sym:p.sym,cost:p.cost,got,feat:p.feat,liq0:p.liq0,px0:p.px0,due:now()+(why==='liquidity drop'?Math.min(studyMs,60000):studyMs),tries:0,mode:c.mode});if(LN.queue.length>100)LN.queue.shift();saveLearned()}
   const t=V.tok[p.mint];if(t)t.hist=p.hist;V.cash+=got;marked=0;V.chip='TRADE CLOSED · '+p.sym;V.vd=`${p.sym} sold (${shownWhy(why)}) → ${pnl>=0?'+':''}${sol(pnl)}`;saveView(true);
   log(`SOLD ${p.sym} (${why}) · result ${sol(pnl)} · today ${sol(S.dayPnl)}`)}
+ /* the file keeps the last 500 trades; with Supabase the last 200, plus any not saved there yet (at most 1000) */
+ const tradeId=x=>`${c.slot}-${S.run}-${x.at.toString(36)}-${String(x.mint).slice(0,8)}`;
+ function trimClosed(){const k=S.closed;if(!store){k.length=Math.min(k.length,500);return}
+  if(k.length>200)S.closed=k.filter((x,i)=>i<200||!x.up).slice(0,1000)}
+ /* send closed trades to Supabase, a few at a time, beside the trading loop */
+ let syncing=false,synced=0,syncWait=0,syncErr='';
+ async function sync(){if(!store||syncing||retired||now()<syncWait||now()-synced<5000)return;
+  const todo=S.closed.filter(x=>!x.up).slice(-100);if(!todo.length){synced=now();return}syncing=true;
+  try{const run=S.run;todo.forEach(x=>{x.id=x.id||tradeId(x)});
+   await store.put(todo.map(x=>({id:x.id,sandbox:c.slot,mode:c.mode,run,day:dayOf(x.at),at:new Date(x.at).toISOString(),sym:x.sym,mint:x.mint,cost:x.cost,got:x.got,pnl:x.pnl,pnl_sol:x.pnl/LAM,why:x.why,dur_ms:x.dur||0,feat:x.feat||null})));
+   if(run===S.run){todo.forEach(x=>{x.up=1});trimClosed();save()}
+   synced=now();syncWait=0;if(syncErr){syncErr='';log('Supabase: saving trades works again')}}
+  catch(e){syncWait=now()+60000;if(e.message!==syncErr){syncErr=e.message;log(e.message+' · trades stay in the file and are sent later')}}
+  finally{syncing=false}}
+ /* the journal: day totals in SOL, and the trades of one day */
+ function journalView(){const L=v=>v/LAM,days={};
+  for(const[k,d]of Object.entries(S.days))days[k]={p:L(d.p),n:d.n,w:d.w,gw:L(d.gw),gl:L(d.gl),hi:L(d.hi),lo:L(d.lo),t:d.t};
+  const last=S.closed[S.closed.length-1];
+  return{tz:c.tz,days,today:dayOf(now()),store:store?'supabase':'file',kept:S.closed.length,oldest:last?last.at:0,unsaved:store?S.closed.filter(x=>!x.up).length:0,storeError:syncErr}}
+ async function dayTrades(date){if(!/^\d{4}-\d{2}-\d{2}$/.test(String(date||'')))throw new Error('Unknown day.');
+  const L=v=>v/LAM,row=x=>({at:x.at,id:x.mint,sym:x.sym,pnl:L(x.pnl),pct:x.cost?(x.got/x.cost-1)*100:0,why:shownWhy(x.why),dur:x.dur||0});
+  const local=S.closed.filter(x=>dayOf(x.at)===date).map(row),n=(S.days[date]||{}).n||0;
+  if(store){try{const rows=await store.day({sandbox:c.slot,run:S.run,day:date}),seen=new Set(rows.map(r=>r.at+r.mint));
+    const all=rows.map(r=>row({at:Date.parse(r.at),mint:r.mint,sym:r.sym,pnl:+r.pnl,cost:+r.cost,got:+r.got,why:r.why,dur:+r.dur_ms}))
+     .concat(S.closed.filter(x=>!x.up&&dayOf(x.at)===date&&!seen.has(new Date(x.at).toISOString()+x.mint)).map(row)).sort((a,b)=>b.at-a.at);
+    return{date,from:'supabase',trades:all,missing:Math.max(0,n-all.length)}}
+   catch(e){return{date,from:'file',trades:local,missing:Math.max(0,n-local.length),note:e.message}}}
+  return{date,from:'file',trades:local,missing:Math.max(0,n-local.length)}}
  function open(x,qty,cost){S.pos.push({sym:x.sym,mint:x.mint,qty:String(qty),spent:x.spent,cost,value:x.value,peak:x.value,t0:x.t0,quotedAt:now(),fails:0,hist:[1],feat:x.feat});S.pending=null;S.buys++;save();
   V.cash-=cost;marked=0;V.chip='ENTERED · '+x.sym;V.vd=`${x.sym} bought for ${sol(cost)}`;V.chips.forEach(k=>{if(k.id===x.mint){k.ok=true;k.txt='entered'}});
   log(`BOUGHT ${x.sym} for ${sol(cost)} (fees included)`)}
@@ -321,7 +355,7 @@ function createTrader({c,api,feeds,dir,now=Date.now,log=console.log,pendingMs=15
    learned:{lessons:LN.lessons.slice(0,15),creators:LN.creators.length,waiting:LN.queue.length,
     active:rules.learn?Object.keys(LN.rules).filter(k=>learn.TUNE[k]&&cfg[k]!==rules[k]).map(k=>({k,name:learn.TUNE[k].label,unit:learn.TUNE[k].unit,yours:rules[k],now:cfg[k]})):[]},
    n:V.n,recent:V.recent,filt:V.filt,ent:S.buys,exits:S.trades,wins:S.wins,px:S.pos.length?Math.min(...S.pos.map(p=>p.quotedAt)):0,queued:queue.length,lastOk:V.lastOk}}}
- return{retire:()=>{retired=true},scan,manage,mark,study,forget,buy,sell,reset,dashboard,blocked,saveView,state:()=>S,save,rules:()=>rules}}
+ return{retire:()=>{retired=true},scan,manage,mark,study,sync,journal:journalView,dayTrades,forget,buy,sell,reset,dashboard,blocked,saveView,state:()=>S,save,rules:()=>rules}}
 
 const shownWhy=w=>w==='SELLALL'?'sold with Stop':w;
 /* the two transactions built here (unsigned): close an empty token account, and a plain SOL transfer */
@@ -363,13 +397,13 @@ async function launch(c,api,{log,control}){
  const lock=path.join(__dirname,`trader-${c.slot}.lock`),pid=+(fs.existsSync(lock)&&fs.readFileSync(lock,'utf8'));
  if(pid&&pid!==process.pid){let alive=true;try{process.kill(pid,0)}catch(e){alive=e.code==='EPERM'}if(alive)throw new Error(`Another trader seems to be running (process ${pid}). If not, delete ${path.basename(lock)}.`)}
  fs.writeFileSync(lock,String(process.pid));process.on('exit',()=>{try{fs.unlinkSync(lock)}catch(e){}});if(!control)for(const s of['SIGINT','SIGTERM'])process.on(s,()=>process.exit(0));
- const trader=createTrader({c,api,feeds:require('./feeds.js'),dir:__dirname,log,control});
+ const trader=createTrader({c,api,feeds:require('./feeds.js'),dir:__dirname,store:require('./store.js').fromEnv(process.env),log,control});
  log(c.real?'*** REAL TRADING: this spends real money ***':'PRACTICE: real market quotes, no money is spent');
  log(describe(trader.rules())+(c.real?'':` · practice account ${sol(trader.state().start+trader.state().total)}`));
  let quit=false;
  /* finishes the step in hand, then lets go, so the other mode can start */
  trader.close=async()=>{quit=true;trader.retire();await trader.done;try{fs.unlinkSync(lock)}catch(e){}};
- trader.done=(async()=>{while(!quit){trader.study().catch(e=>log('could not study a loss: '+e.message));for(const step of[trader.manage,trader.scan,trader.mark])if(!quit)try{await step()}catch(e){log('error: '+e.message)}await sleep(500)}})();
+ trader.done=(async()=>{while(!quit){trader.study().catch(e=>log('could not study a loss: '+e.message));trader.sync().catch(e=>log('could not save trades: '+e.message));for(const step of[trader.manage,trader.scan,trader.mark])if(!quit)try{await step()}catch(e){log('error: '+e.message)}await sleep(500)}})();
  return trader}
 
 module.exports={checkAccess,need,RANGE,launch,loadEnv,readRules,settings,services,createTrader,transferTx,closeTx,strategy};
