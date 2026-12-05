@@ -12,7 +12,7 @@
    While running: a file named STOP blocks new buys (open positions are still sold by the rules).
    A file named SELLALL sells everything and blocks new buys. */
 'use strict';
-const fs=require('fs'),path=require('path'),strategy=require('./strategy.js'),learn=require('./learn.js'),wallet=require('./wallet.js'),journal=require('./journal.js');
+const fs=require('fs'),path=require('path'),crypto=require('crypto'),strategy=require('./strategy.js'),learn=require('./learn.js'),wallet=require('./wallet.js'),journal=require('./journal.js');
 const SOL='So11111111111111111111111111111111111111112',LAM=1e9,CAIP='solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp';
 const ADDR=/^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const sol=l=>(l/LAM).toFixed(5)+' SOL',sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -84,10 +84,13 @@ function services(c,fetchFn){
   /* exact change of the wallet's SOL in one transaction, fees and rent included */
   delta:async sig=>{const t=await rpc('getTransaction',[sig,{encoding:'json',commitment:'confirmed',maxSupportedTransactionVersion:0}]);if(!t||!t.meta||t.meta.err)return null;
    const i=t.transaction.message.accountKeys.indexOf(c.wallet);return i<0?null:t.meta.postBalances[i]-t.meta.preBalances[i]},
-  blockhash:async()=>(await rpc('getLatestBlockhash',[{commitment:'finalized'}])).value.blockhash}}
+  blockhash:async()=>(await rpc('getLatestBlockhash',[{commitment:'finalized'}])).value.blockhash,
+  /* pump.fun coins: whether the bonding curve is complete, which means the coin is moving (migrating) or has moved to its own pool. null for other coins. */
+  curve:async mint=>{const r=await rpc('getAccountInfo',[pda([Buffer.from('bonding-curve'),key(mint)],PUMP),{encoding:'base64',commitment:'confirmed'}]);
+   if(!r||!r.value||r.value.owner!==PUMP)return null;const d=Buffer.from(r.value.data[0],'base64');return d.length>48?{complete:d[48]===1}:null}}}
 
 /* ---------- trader ---------- */
-function createTrader({c,api,feeds,dir,store=null,now=Date.now,log=console.log,pendingMs=150000,retryMs=1500,studyMs=180000,noRouteMs=300000,control=()=>false,onTrade=()=>{}}){
+function createTrader({c,api,feeds,dir,store=null,now=Date.now,log=console.log,pendingMs=150000,retryMs=1500,studyMs=180000,noRouteMs=300000,control=()=>false,onTrade=()=>{},migrateMs=900000}){
  /* onTrade: told about every buy and sell (runner.js turns them into phone notifications). Never stops the bot. */
  const tell=e=>{try{onTrade(e)}catch(x){}};
  const {D,AGENTS,cfg}=strategy(),FILE=path.join(dir,`trader-state-${c.slot}.json`),flag=n=>fs.existsSync(path.join(dir,n))||control(n);
@@ -247,6 +250,7 @@ function createTrader({c,api,feeds,dir,store=null,now=Date.now,log=console.log,p
 
  function reason(p){const r=(p.value/p.spent-1)*100;
   if(flag('SELLALL'))return'SELLALL';
+  if(p.mig)return''; /* migrating: the price is not real, so no exits until it trades again */
   if(p.dropped)return'liquidity drop';
   if(r>=rules.tp)return'take profit';if(r<=-rules.sl)return'stop loss';
   if(p.peak>p.spent*1.1&&p.value<=p.peak*(1-rules.trail/100))return'trailing stop';
@@ -255,9 +259,27 @@ function createTrader({c,api,feeds,dir,store=null,now=Date.now,log=console.log,p
  /* get out as soon as the pool of a held coin shrinks: that is how many rug pulls start */
  async function watchPools(){if(!(cfg.liqDrop>0)||!S.pos.length)return;let t;
   const j=await Promise.race([get('/api/live?a='+S.pos.map(p=>p.mint).join(',')).catch(()=>null),new Promise(r=>{t=setTimeout(r,2500,null)})]);clearTimeout(t);
-  if(j)for(const p of S.pos){const x=j[p.mint];if(!x||x.liq==null)continue;
+  if(j)for(const p of S.pos){const x=j[p.mint];if(!x||x.liq==null||p.mig)continue;
    if(!p.liq0){if(x.liq>0){p.liq0=x.liq;p.px0=x.px}continue}
-   const fell=(1-x.liq/p.liq0)*100;if(fell>=cfg.liqDrop&&!p.dropped){p.dropped=true;log(`WARNING: liquidity of ${p.sym} fell ${fell.toFixed(0)}%, selling`)}}}
+   const fell=(1-x.liq/p.liq0)*100;if(fell>=cfg.liqDrop&&!p.dropped){if(await migrating(p))continue;p.dropped=true;log(`WARNING: liquidity of ${p.sym} fell ${fell.toFixed(0)}%, selling`)}}}
+ /* Migration: a pump.fun coin that sells out its bonding curve moves to its own pool. For a few minutes Jupiter has no price,
+    or a nonsense one, and the old pool empties: it looks like -100% or a rug pull. If the coin's bonding curve on the chain
+    says complete, the bot holds (no stop loss, trailing stop, liquidity or time exits) and keeps the last real price,
+    until the coin trades normally again or migrateMs has passed. */
+ /* 'open' (still on its bonding curve), 'done' (sold out: migrating or migrated), 'none' (not a pump.fun coin), or null if the chain could not be asked */
+ async function curveNow(p){try{const r=await api.curve(p.mint);delete p.curveErr;return r?(r.complete?'done':'open'):'none'}
+  catch(e){if(!p.curveErr)log(`could not check the bonding curve of ${p.sym}: ${e.message}`);p.curveErr=1;return null}}
+ /* only a coin that was still on its curve after the bot bought it can be migrating; one that had moved before is judged normally */
+ async function migrating(p){if(p.mig)return now()-p.mig<migrateMs||(migEnd(p,false),false);if(p.migOver||p.curve0!=='open')return false;
+  if(!(now()-(p.curveAt||0)<15000)){p.curveAt=now();p.curveLast=await curveNow(p)}if(p.curveLast!=='done')return false;
+  p.mig=now();save();V.chip='MIGRATING · '+p.sym;V.vd=`${p.sym} is moving to its own pool: price paused, holding`;
+  log(`MIGRATING ${p.sym}: it is moving to its own pool, so there is no real price for now · holding until it trades again (at most ${Math.round(migrateMs/60000)} minutes)`);
+  return true}
+ /* the phone hears about it only once the price is really paused, not for a migration that is over at once */
+ const paused=p=>{if(!p.migTold){p.migTold=1;tell({type:'migrate',sym:p.sym,mint:p.mint,real:c.real})}};
+ function migEnd(p,ok){const m=Math.round((now()-p.mig)/60000);delete p.mig;p.migOver=true;p.liq0=0;delete p.dropped;delete p.noRoute;
+  if(ok)log(`${p.sym} finished migrating after ${m} min, trading on its new pool · normal rules again`);
+  else{log(`${p.sym}: still no real price ${m} min after its migration began · normal rules apply again`)}save()}
  /* look back at one losing trade that is due; runs beside the trading loop so it never delays a sale */
  let studying=false,retired=false;
  async function study(){if(studying||retired)return;const job=LN.queue.find(x=>now()>=x.due);if(!job)return;studying=true;try{
@@ -274,13 +296,19 @@ function createTrader({c,api,feeds,dir,store=null,now=Date.now,log=console.log,p
  let busy=false;
  async function manage(){if(busy)return;busy=true;try{reload();roll();
    if(S.pending){await settle(null);return}
+   for(const p of S.pos)if(!p.curve0&&!(p.curveErr&&now()-p.curveTry<60000)){p.curveTry=now();const r=await curveNow(p);if(r)p.curve0=r} /* once per coin, soon after buying */
    await watchPools();
    const fresh=new Set();
    /* a coin Jupiter cannot quote is asked about less often, and reported only now and then */
    const waiting=p=>p.retryAt>now()&&!flag('SELLALL');
    for(const p of[...S.pos]){if(waiting(p))continue;
-    try{const q=quoteFor(p.mint,SOL,p.qty,c.slip),o=await api.order(q);checkOrder(o,q);p.value=Number(o.outAmount);p.peak=Math.max(p.peak,p.value);p.quotedAt=now();delete p.noRoute;delete p.retryAt;delete p.told;fresh.add(p.mint);(p.hist=p.hist||[1]).push(+(p.value/p.spent).toFixed(5));if(p.hist.length>240)p.hist.shift()}
+    try{const q=quoteFor(p.mint,SOL,p.qty,c.slip),o=await api.order(q);checkOrder(o,q);const v=Number(o.outAmount);
+     /* more than 80% gone in one look: a nonsense price while migrating, or a real crash */
+     if(v<p.value*0.2&&await migrating(p)){p.quotedAt=now();paused(p);continue}
+     if(p.mig)migEnd(p,true);
+     p.value=v;p.peak=Math.max(p.peak,p.value);p.quotedAt=now();delete p.noRoute;delete p.retryAt;delete p.told;fresh.add(p.mint);(p.hist=p.hist||[1]).push(+(p.value/p.spent).toFixed(5));if(p.hist.length>240)p.hist.shift()}
     catch(e){const none=/answered 400\b.*failed to get quotes/i.test(e.message);
+     if(none&&await migrating(p)){p.retryAt=now()+10000;p.quotedAt=now();paused(p);continue} /* keeps the last real price */
      if(!none)delete p.noRoute;else{p.noRoute=p.noRoute||now();p.retryAt=now()+15000;p.value=0}
      /* practice only: nobody will buy it any more, so count it as lost. Real coins are never given up. */
      if(none&&!c.real&&now()-p.noRoute>=noRouteMs){finish(p,0,'could not be sold');continue}
@@ -352,7 +380,7 @@ function createTrader({c,api,feeds,dir,store=null,now=Date.now,log=console.log,p
  function dashboard(){const L=v=>v/LAM,tok={},add=id=>{if(V.tok[id])tok[id]=V.tok[id]};
   V.chips.forEach(x=>add(x.id));V.st.forEach(x=>x.h.forEach(h=>add(h.id)));S.closed.slice(0,200).forEach(x=>add(x.mint));
   const pos=S.pos.map(p=>{const price=p.value/p.spent;tok[p.mint]={...V.tok[p.mint],id:p.mint,addr:p.mint,sym:p.sym,price,hist:p.hist};
-   return{t:{id:p.mint,sym:p.sym,price},t0:p.t0,entry:1,sh:L(p.spent),cost:L(p.cost)}});
+   return{t:{id:p.mint,sym:p.sym,price},t0:p.t0,entry:1,sh:L(p.spent),cost:L(p.cost),mig:p.mig||0}});
   const closed=S.closed.slice(0,200).map(x=>({at:x.at,id:x.mint,sym:x.sym,pnl:L(x.pnl),pct:x.cost?(x.got/x.cost-1)*100:0,why:shownWhy(x.why),dur:x.dur||0}));
   const today=S.day===new Date(now()).toISOString().slice(0,10)?S.dayPnl:0;
   return{tok,s:{start:L(S.start),cash:L(c.real?V.cash:S.start+S.total-invested()),real:L(S.total),today:L(today),pos,closed,hist:V.hist.map(([x,e])=>[x,L(e)]),pk:L(V.pk),dd:V.dd,st:V.st,chips:V.chips,chip:V.chip,vd:V.vd,
@@ -366,6 +394,13 @@ const shownWhy=w=>w==='SELLALL'?'sold with Stop':w;
 const B58='123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 function key(s){let n=0n;for(const ch of s){const i=B58.indexOf(ch);if(i<0)throw new Error('bad address');n=n*58n+BigInt(i)}
  const out=[];while(n){out.unshift(Number(n&255n));n>>=8n}for(const ch of s){if(ch!=='1')break;out.unshift(0)}if(out.length!==32)throw new Error('bad address');return Buffer.from(out)}
+/* the address of a program's account for some seeds (a Solana PDA): the first hash, from bump 255 down, that is not a point on the ed25519 curve */
+const PUMP='6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P',FP=2n**255n-19n;
+const pw=(b,e)=>{let r=1n;b%=FP;while(e>0n){if(e&1n)r=r*b%FP;b=b*b%FP;e>>=1n}return r},ED=(FP-121665n*pw(121666n,FP-2n)%FP)%FP;
+function onCurve(k){let y=0n;for(let i=31;i>=0;i--)y=(y<<8n)|BigInt(i===31?k[i]&127:k[i]);y%=FP;
+ const y2=y*y%FP,u=(y2-1n+FP)%FP,v=(ED*y2+1n)%FP;if(u===0n)return true;return pw(u*pw(v,FP-2n)%FP,(FP-1n)/2n)===1n}
+function b58(buf){let n=0n;for(const b of buf)n=n*256n+BigInt(b);let s='';while(n>0n){s=B58[Number(n%58n)]+s;n/=58n}for(const b of buf){if(b)break;s='1'+s}return s}
+function pda(seeds,program){const prog=key(program);for(let b=255;b>=0;b--){const h=crypto.createHash('sha256').update(Buffer.concat([...seeds,Buffer.from([b]),prog,Buffer.from('ProgramDerivedAddress')])).digest();if(!onCurve(h))return b58(h)}throw new Error('no program address')}
 const TOKEN_PROGRAMS=['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA','TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'];
 function closeTx(owner,account,program,blockhash){if(!TOKEN_PROGRAMS.includes(program))throw new Error('unknown token program');
  return Buffer.concat([Buffer.from([1]),Buffer.alloc(64),Buffer.from([1,0,1,3]),key(owner),key(account),key(program),key(blockhash),Buffer.from([1,2,3,1,0,0,1,9])]).toString('base64')}
