@@ -111,6 +111,17 @@ Before buying, the bot refuses a coin when, among other things, the biggest pool
 
 If Jupiter cannot quote a held coin, the bot shows it as worth nothing and keeps trying. In practice mode, after 5 minutes without any quote it is closed as a total loss (**could not be sold**). With real money it stays open until it can be sold.
 
+## Migrating coins (pump.fun)
+When a pump.fun coin sells out its bonding curve, it moves (migrates) to its own pool. For a few minutes there is then no price, or a nonsense one, and the old pool empties. That looks like -100% or a rug pull, but it is not.
+
+The bot checks this on the chain: right after buying it looks at the coin's bonding curve, and when a held coin later suddenly looks like -100% (no price, more than 80% gone in one look, or its pool shrinking) it looks again. If the curve was still open after the buy and is now complete, the coin is migrating. The bot then:
+- holds: no stop loss, trailing stop, liquidity-drop or time-limit sale while it migrates. **Stop** (sell everything) still tries to sell.
+- keeps showing the last real price, with a yellow **MIGRATING** label on the position.
+- sends a phone notification if it is on.
+- goes back to normal as soon as the coin trades on its new pool. If the real price is then below your stop loss, it sells right away.
+
+After 15 minutes without a real price the normal rules apply again. Coins that are not from pump.fun, coins that had migrated before the bot bought them, and coins that crash while still on their curve are handled as before.
+
 ## Learning from rug pulls
 A few minutes after every losing trade the bot looks at the coin again. It counts as a rug when RugCheck marks it rugged, the pool lost 60% or more, the price fell 70% or more, or the trade itself lost at least 30% (or twice your stop loss, if that is more). It then records what happened, blocks the creator wallet, and makes **at most one** rule stricter: preferably one that would have refused that coin while refusing few earlier winners. A rule is never made stricter when the profit of the earlier winners it would have refused is more than the rug losses it would have stopped (this rug plus any earlier rugs it also catches), because on the trades so far it would have ended with less money. Sometimes there is no sensible change, and the lesson says so.
 

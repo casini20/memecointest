@@ -125,10 +125,11 @@ async function launchTrader(x){const r=R(x.id);
  try{const c=T.settings({...process.env,TRADER_MODE:x.real?'real':'practice',TRADER_SLOT:slotOf(x),PRACTICE_SOL:String(x.start),TRADER_RULES:rulesName(x.id),TRADER_LEARNED:learnedName(x.id)});
   r.trader=await T.launch(c,T.services(c,fetch),{log,control:n=>n==='STOP'?x.mode!=='running':n==='SELLALL'&&x.mode==='stopped',onTrade:e=>push.notify(tradeMsg(x,e))});r.error=''}
  catch(e){r.error=e.message;console.error(x.name+' did not start:',e.message);r.retry=setTimeout(()=>{if(sbOf(x.id))startTrader(x)},60000)}}
-/* the phone notification for one buy or sell */
+/* the phone notification for one buy, sell or migration */
 const fmt=(l,sign)=>{const v=l/1e9;return(sign&&v>=0?'+':'')+v.toFixed(Math.abs(v)<0.01?5:4)+' SOL'};
 function tradeMsg(x,e){const who=x.name+(e.real?' · REAL':' · practice'),tag=x.id+'-'+e.mint+'-'+e.type;
  if(e.type==='buy')return{title:`Bought ${e.sym}`,body:`${fmt(e.cost)} · ${who}`,tag,real:e.real};
+ if(e.type==='migrate')return{title:`${e.sym} is migrating`,body:`Moving to its own pool, so the price is paused. Holding until it trades again · ${who}`,tag,real:e.real};
  const pct=e.cost?(e.got/e.cost-1)*100:0;
  return{title:`Sold ${e.sym}  ${pct>=0?'+':''}${pct.toFixed(1)}%`,body:`${fmt(e.pnl,true)} (${e.why}) · today ${fmt(e.day,true)} · ${who}`,tag,real:e.real}}
 /* the files that make the dashboard an installable app with notifications; public, like the page */
