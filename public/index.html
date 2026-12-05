@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Agent Sandbox</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Agent Desk">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter+Tight:wght@200;300;400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#000;--sf:#050505;--sf2:#0e0e0e;--ln:#1b1b1b;--ln2:#2e2e2e;--tx:#f4f4f4;--mu:#858585;--ac:#f4f4f4;--up:#3ddc97;--dn:#ff6b81;--am:#f5bd4f;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);background:var(--bg)}
@@ -230,6 +236,9 @@ dialog select{display:block;width:100%;margin-top:6px;background:var(--bg)}
 .wbal{font-weight:300;font-size:36px;display:block;margin-top:4px}
 #wdl .dact{flex-wrap:wrap}#wdl .dact button,.dact a{white-space:nowrap}
 .dact a{margin-right:auto;align-self:center;color:var(--tx);font-size:13px}
+#ntf.on{border-color:var(--up);background:transparent;color:var(--tx)}#ntf.on:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--up)}
+/* with the notification bell, the header buttons still fit one row on a phone */
+@media(max-width:640px){.top .ct{gap:6px}.top .ct .ib{padding:0 10px}.top .ct #wlt svg{display:none}#ntf.on:before{display:none}}
 @media(max-width:640px){.ct #wlt span{display:inline;max-width:104px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 /* server */
 .lsn h4{margin:18px 0 4px;font:500 10.5px "IBM Plex Mono",monospace;color:var(--mu);letter-spacing:.08em}
@@ -302,7 +311,7 @@ dialog select{display:block;width:100%;margin-top:6px;background:var(--bg)}
   <h1>Agent Sandbox</h1>
   <div class="sub"><span class="lv" id="lv"></span><span id="st">connecting…</span></div>
   <span class="sp"></span><span class="chip" id="chip">READY</span><em class="bd">not connected</em>
-  <div class="ct"><button id="run" class="ib p"></button><button id="stp" class="ib" title="Stop: sell everything"></button><button id="wlt" class="ib" title="Wallets"></button><span class="sp"></span><button id="rst" class="ib" title="Reset the practice account"></button></div>
+  <div class="ct"><button id="run" class="ib p"></button><button id="stp" class="ib" title="Stop: sell everything"></button><button id="wlt" class="ib" title="Wallets"></button><button id="ntf" class="ib" title="Phone notifications" hidden></button><span class="sp"></span><button id="rst" class="ib" title="Reset the practice account"></button></div>
 </header>
 <main>
 <div class="tabs"><nav id="sbt" class="sbt" aria-label="Sandboxes" hidden></nav><div class="seg vw" id="vw" role="tablist" aria-label="View"><button data-v="dash" role="tab" class="on" aria-selected="true">Dashboard</button><button data-v="journal" role="tab" aria-selected="false">Journal</button></div></div>
@@ -1028,7 +1037,7 @@ const setMode=async m=>{if(!key)return ask();if(await post('/mode',{mode:m}))loa
 enable(false);
 return{rules,mode:setMode,toggle:()=>setMode(mode==='running'?'paused':'running'),
  reset:()=>dlg('Reset this prop account?','<p class="mu">All practice trades, open positions and results on the server will be erased.</p><label>Starting balance (SOL)<input id="rb" type="number" min="0.01" max="1000" step="0.1" value="'+(cfg.start||1)+'"></label>','Reset',async()=>{if(await post('/reset',{start:+g('rb').value||cfg.start||1})){lastCoin=lastTrade=null;load()}}),
- call:p=>call(p),online:()=>on,
+ call:(p,b)=>call(p,b),online:()=>on,
  start(){on=true;document.querySelector('.note').textContent='The bot runs on your server and keeps going while this page is closed, until you pause or stop it. Pause means no new buys; open positions still follow the exit rules. Balances are in SOL, based on Jupiter quotes. In real money mode, SOL you add to or take out of the bot wallet also moves the balance line. A connected wallet is view only.';
   load();setInterval(()=>{if(!(NGROK&&document.hidden))load()},NGROK?15000:1000);
   if(NGROK)document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()})},
@@ -1146,8 +1155,49 @@ g('cur').addEventListener('click',()=>setTimeout(()=>{if(J){paint()}},0));
 setInterval(()=>{if(view!=='journal'||!J||busy)return;if(SBID!==loadedSb)return load();if(!document.hidden&&Date.now()-last>(NGROK?120000:60000))load()},1000);
 document.body.classList.toggle('jv',view==='journal');
 return{ready(){checked=true;if(view==='journal')show('journal');else show('dash')}}})();
+/* ---- phone notifications: the server sends one when a bot buys or sells, also while this page is closed ---- */
+const PUSH=(()=>{
+const b=g('ntf'),can=()=>'serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
+const ios=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const home=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+let reg=null,sub=null,st=null,err='',busy=false;
+const keyBytes=k=>Uint8Array.from(atob(k.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-k.length%4)%4)),c=>c.charCodeAt(0));
+const same=(s,k)=>{try{const a=new Uint8Array(s.options.applicationServerKey),x=keyBytes(k);return a.length===x.length&&a.every((v,i)=>v===x[i])}catch(e){return true}};
+const show=()=>{const d=g('dlg');if(!d.open)d.showModal?d.showModal():d.setAttribute('open','')},hide=()=>{const d=g('dlg');d.close?d.close():d.removeAttribute('open')};
+function paintBtn(){const on=!!(st&&st.on);b.classList.toggle('on',on);b.title=on?'Notifications are on':'Phone notifications';b.setAttribute('aria-label',b.title);
+ b.innerHTML='<svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/></svg><span>'+(on?'Alerts on':'Alerts')+'</span>'}
+async function status(){if(!reg)return;try{sub=await reg.pushManager.getSubscription();st=await SERVER.call('/push',{action:'status',sub:sub?sub.toJSON():null});err=''}catch(e){if(e.status!==401)err=e.message}paintBtn()}
+async function start(){b.hidden=false;paintBtn();if(!can())return;
+ try{reg=await navigator.serviceWorker.register('/sw.js');await status()}catch(e){err='The notification helper did not start: '+e.message;paintBtn()}}
+function view(msg){const el=g('dlgb'),on=!!(st&&st.on),perm=can()?Notification.permission:'';let h='<h3>Phone notifications</h3>';
+ if(!can()){
+  h+=ios&&!home()?'<p class="mu">On an iPhone or iPad, notifications only work in the app on your home screen.</p><ol class="mu" style="padding-left:18px;line-height:1.6"><li>In Safari, open this dashboard\'s https address.</li><li>Tap <b>Share</b> → <b>Add to Home Screen</b>. If an older Agent Sandbox icon is there, remove it first.</li><li>Open Agent Sandbox from the home screen and tap this bell again.</li></ol><p class="mu">Needs iOS 16.4 or newer.</p>'
+  :!isSecureContext?'<p class="mu">Notifications need the https address of your dashboard (for example your ngrok address), not http://IP:PORT.</p>'
+  :'<p class="mu">This browser cannot receive notifications. On an iPhone, update to iOS 16.4 or newer and use the home screen app.</p>';
+  el.innerHTML=h+'<div class="dact"><button id="nx" class="p">OK</button></div>';g('nx').onclick=hide;return show()}
+ if(on){h+=`<p class="mu">On for this device. You get a message when ${st.realOnly?'the <b>real-money</b> bot':'any bot'} buys or sells, also when this app is closed.</p>`}
+ else if(perm==='denied'){h+='<p class="mu">Notifications are blocked for this app. '+(ios?'Allow them in the iPhone <b>Settings → Notifications → Agent Sandbox</b>, then try again.':'Allow them in your browser\'s site settings, then try again.')+'</p>'}
+ else{h+='<p class="mu">Get a notification on this device when a bot buys or sells, like any other app. It also works when the app is closed: your server sends them.</p>'}
+ if(perm!=='denied'||on)h+=`<label style="display:flex;gap:8px;align-items:center"><input id="nreal" type="checkbox" style="width:auto"${st&&st.realOnly?' checked':''}> Only trades with real money</label>`;
+ if(msg)h+=`<p class="${msg[0]}">${esc(msg[1])}</p>`;else if(err)h+=`<p class="dn">${esc(err)}</p>`;
+ h+='<div class="dact" style="flex-wrap:wrap"><button id="nx">Close</button>'+(on?'<button id="noff">Turn off</button><button id="ntest" class="p">Send a test</button>':perm!=='denied'?'<button id="non" class="p">Turn on</button>':'')+'</div>';
+ el.innerHTML=h;show();g('nx').onclick=hide;
+ const r=g('nreal');if(r&&on)r.onchange=()=>act(()=>turnOn(r.checked),'Saved.');
+ if(g('non'))g('non').onclick=()=>act(()=>turnOn(r&&r.checked),'Done. A first notification is on its way.');
+ if(g('noff'))g('noff').onclick=()=>act(async()=>{const s=sub;await SERVER.call('/push',{action:'off',sub:s?s.toJSON():null});if(s)await s.unsubscribe().catch(()=>{})},'Turned off for this device.');
+ if(g('ntest'))g('ntest').onclick=()=>act(()=>SERVER.call('/push',{action:'test',sub:sub.toJSON()}),'Sent. It should appear in a few seconds.')}
+/* asking for permission must come straight from the tap, so it is the first thing turnOn does */
+async function turnOn(realOnly){const p=await Notification.requestPermission();if(p!=='granted')throw new Error(p==='denied'?'Notifications were not allowed.':'No answer to the question, try again.');
+ if(!reg)reg=await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;
+ if(!st||!st.key)st=await SERVER.call('/push',{action:'status',sub:null});
+ let s=await reg.pushManager.getSubscription();if(s&&!same(s,st.key)){await s.unsubscribe();s=null}
+ if(!s)s=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:keyBytes(st.key)});
+ sub=s;await SERVER.call('/push',{action:'on',sub:s.toJSON(),realOnly:!!realOnly})}
+async function act(fn,done){if(busy)return;busy=true;let m;try{await fn();m=['up',done]}catch(e){m=['dn',e.message||String(e)]}finally{busy=false}await status();view(m)}
+b.onclick=async()=>{if(can()&&reg)await status();view()};
+return{start}})();
 S=fresh();render();
-fetch('/server',{headers:NGH}).then(r=>r.ok?r.json():null).catch(()=>null).then(s=>{if(s&&s.server)SERVER.start();else SERVER.away();JOURNAL.ready()});
+fetch('/server',{headers:NGH}).then(r=>r.ok?r.json():null).catch(()=>null).then(s=>{if(s&&s.server){SERVER.start();if(s.push)PUSH.start()}else SERVER.away();JOURNAL.ready()});
 </script>
 </body>
 </html>

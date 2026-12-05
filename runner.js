@@ -9,12 +9,14 @@
                       or cloudflare (changes at every start). See tunnel.js
      JOURNAL_TZ       time zone of the journal's days, default UTC (example: Europe/Amsterdam)
      SUPABASE_URL     optional, with SUPABASE_KEY: also save every closed trade in Supabase (see store.js)
-     STATE_FILE       default runner-state.json next to this file (pause/stop and rules) */
+     STATE_FILE       default runner-state.json next to this file (pause/stop and rules)
+     PUSH_CONTACT     optional mailto: or https: address for the phone notifications' push services (see push.js) */
 'use strict';
 const http=require('http'),fs=require('fs'),crypto=require('crypto'),path_=require('path'),zlib=require('zlib');
 const here=f=>path_.join(__dirname,f);
 const T=require('./trader.js'),feeds=require('./feeds.js'),strategy=require('./strategy.js');
 T.loadEnv(__dirname);
+const push=require('./push.js').create(__dirname);
 const KEY=process.env.RUNNER_KEY||'',PORT=+(process.env.SERVER_PORT||process.env.PORT)||8787,FILE=process.env.STATE_FILE||here('runner-state.json'),PAGE=here('public/index.html');
 if(KEY.length<16){console.error('Set RUNNER_KEY to a secret of at least 16 characters.');process.exit(1)}
 
@@ -121,8 +123,24 @@ async function launchTrader(x){const r=R(x.id);
  const turn=startGap;startGap=turn.then(()=>new Promise(ok=>setTimeout(ok,2500)));await turn;if(!sbOf(x.id))return;
  const log=m=>{const line=new Date().toISOString().slice(11,19)+' '+m;r.log.push(line);if(r.log.length>40)r.log.shift();console.log(x.name+':',m)};
  try{const c=T.settings({...process.env,TRADER_MODE:x.real?'real':'practice',TRADER_SLOT:slotOf(x),PRACTICE_SOL:String(x.start),TRADER_RULES:rulesName(x.id),TRADER_LEARNED:learnedName(x.id)});
-  r.trader=await T.launch(c,T.services(c,fetch),{log,control:n=>n==='STOP'?x.mode!=='running':n==='SELLALL'&&x.mode==='stopped'});r.error=''}
+  r.trader=await T.launch(c,T.services(c,fetch),{log,control:n=>n==='STOP'?x.mode!=='running':n==='SELLALL'&&x.mode==='stopped',onTrade:e=>push.notify(tradeMsg(x,e))});r.error=''}
  catch(e){r.error=e.message;console.error(x.name+' did not start:',e.message);r.retry=setTimeout(()=>{if(sbOf(x.id))startTrader(x)},60000)}}
+/* the phone notification for one buy or sell */
+const fmt=(l,sign)=>{const v=l/1e9;return(sign&&v>=0?'+':'')+v.toFixed(Math.abs(v)<0.01?5:4)+' SOL'};
+function tradeMsg(x,e){const who=x.name+(e.real?' · REAL':' · practice'),tag=x.id+'-'+e.mint+'-'+e.type;
+ if(e.type==='buy')return{title:`Bought ${e.sym}`,body:`${fmt(e.cost)} · ${who}`,tag,real:e.real};
+ const pct=e.cost?(e.got/e.cost-1)*100:0;
+ return{title:`Sold ${e.sym}  ${pct>=0?'+':''}${pct.toFixed(1)}%`,body:`${fmt(e.pnl,true)} (${e.why}) · today ${fmt(e.day,true)} · ${who}`,tag,real:e.real}}
+/* the files that make the dashboard an installable app with notifications; public, like the page */
+const FILES={'/sw.js':'text/javascript; charset=utf-8','/manifest.webmanifest':'application/manifest+json','/icon-192.png':'image/png','/icon-512.png':'image/png','/apple-touch-icon.png':'image/png'};
+async function pushAction(b){const sub=b.sub&&typeof b.sub==='object'?b.sub:null,ep=sub?String(sub.endpoint||''):'';
+ if(b.action==='status')return{key:push.publicKey,on:!!ep&&push.has(ep),realOnly:push.realOnly(ep),devices:push.count()};
+ if(b.action==='on'){push.add(sub,b.realOnly===true);const r=await push.send({title:'Notifications are on',body:'You will get a message when '+(b.realOnly===true?'the real-money bot':'a bot')+' buys or sells.',tag:'welcome'},ep);
+  if(!r.sent)throw{code:502,msg:'Saved, but the test message did not arrive: '+(r.error||'unknown problem')};return{ok:true}}
+ if(b.action==='off'){push.remove(ep);return{ok:true}}
+ if(b.action==='test'){if(!push.has(ep))throw{code:409,msg:'Notifications are not on for this device.'};const r=await push.send({title:'Test from Agent Sandbox',body:'Notifications work on this device.',tag:'test'},ep);
+  if(!r.sent)throw{code:502,msg:'The test message did not arrive: '+(r.error||'unknown problem')};return{ok:true}}
+ throw{code:400,msg:'Unknown action.'}}
 const same=(a,b)=>{const h=x=>crypto.createHash('sha256').update(x).digest();return crypto.timingSafeEqual(h(a),h(b))};
 const send=(res,code,obj,req)=>{let b=obj?JSON.stringify(obj):'';const head={'Content-Type':'application/json','Cache-Control':'no-store'};
  if(req&&/\bgzip\b/.test(req.headers['accept-encoding']||'')){b=zlib.gzipSync(b);head['Content-Encoding']='gzip'}res.writeHead(code,head);res.end(b)};
@@ -132,7 +150,9 @@ const server=http.createServer(async(req,res)=>{try{
  const path=req.url.split('?')[0];
  if(path==='/'&&req.method==='GET'){if(!fs.existsSync(PAGE))return send(res,200,{runner:'ok'});const m=fs.statSync(PAGE).mtimeMs;if(!page||page.m!==m)page={m,raw:fs.readFileSync(PAGE),gz:null};const head={'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'};let out=page.raw;
   if(/\bgzip\b/.test(req.headers['accept-encoding']||'')){out=page.gz=page.gz||zlib.gzipSync(page.raw);head['Content-Encoding']='gzip'}res.writeHead(200,head);return res.end(out)}
- if(path==='/server'&&req.method==='GET')return send(res,200,{server:true});
+ if(path==='/server'&&req.method==='GET')return send(res,200,{server:true,push:true});
+ if(FILES[path]&&req.method==='GET'){const f=here('public'+path);if(!fs.existsSync(f))return send(res,404,{error:'Not found.'});
+  res.writeHead(200,{'Content-Type':FILES[path],'Cache-Control':path==='/sw.js'?'no-cache':'public, max-age=86400'});return res.end(fs.readFileSync(f))}
  /* the dashboard's data requests (public, read only) */
  if(path.startsWith('/api/')&&req.method==='GET'){const r=await feeds(req.url);return send(res,r.status,r.body)}
  if(!same(req.headers.authorization||'','Bearer '+KEY))return send(res,401,{error:'Wrong key.'});
@@ -148,6 +168,7 @@ const server=http.createServer(async(req,res)=>{try{
   if(path==='/mode'){const x=getSb(b.sb);setMode(x,b.mode);return send(res,200,{ok:true,mode:x.mode})}
   if(path==='/wallets'){return send(res,200,{ok:true,...await setWallet(getSb(b.sb),b.to,b.check===true)})}
   if(path==='/sandboxes'){return send(res,200,await sandboxAction(b))}
+  if(path==='/push'){return send(res,200,await pushAction(b))}
   if(path==='/forget'){forgetLessons(getSb(b.sb));return send(res,200,{ok:true})}
   if(path==='/reset'){await resetBot(getSb(b.sb),b.start);return send(res,200,{ok:true})}}
  send(res,404,{error:'Not found.'})}

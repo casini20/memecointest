@@ -16,3 +16,8 @@ trader-settings.json
 trader-learned.json
 trader-learned.json.tmp
 trader-settings.json.tmp
+
+push-keys.json
+push-keys.json.tmp
+push-subs.json
+push-subs.json.tmp

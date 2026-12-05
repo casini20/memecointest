@@ -87,7 +87,9 @@ function services(c,fetchFn){
   blockhash:async()=>(await rpc('getLatestBlockhash',[{commitment:'finalized'}])).value.blockhash}}
 
 /* ---------- trader ---------- */
-function createTrader({c,api,feeds,dir,store=null,now=Date.now,log=console.log,pendingMs=150000,retryMs=1500,studyMs=180000,noRouteMs=300000,control=()=>false}){
+function createTrader({c,api,feeds,dir,store=null,now=Date.now,log=console.log,pendingMs=150000,retryMs=1500,studyMs=180000,noRouteMs=300000,control=()=>false,onTrade=()=>{}}){
+ /* onTrade: told about every buy and sell (runner.js turns them into phone notifications). Never stops the bot. */
+ const tell=e=>{try{onTrade(e)}catch(x){}};
  const {D,AGENTS,cfg}=strategy(),FILE=path.join(dir,`trader-state-${c.slot}.json`),flag=n=>fs.existsSync(path.join(dir,n))||control(n);
  /* run: changes at every reset, so saved trades of an earlier practice account stay apart. days: the journal totals */
  const empty=start=>({wallet:c.wallet,start,pos:[],pending:null,closed:[],seen:[],day:'',dayEq:0,dayPnl:0,dayBuys:0,total:0,trades:0,wins:0,buys:0,run:'r'+now().toString(36),days:{},tz:c.tz});
@@ -145,7 +147,8 @@ function createTrader({c,api,feeds,dir,store=null,now=Date.now,log=console.log,p
   /* every losing trade gets a second look a few minutes later, when a rug has become visible */
   if(pnl<0&&!why.startsWith('no longer in wallet')){LN.queue.push({mint:p.mint,sym:p.sym,cost:p.cost,got,feat:p.feat,liq0:p.liq0,px0:p.px0,due:now()+(why==='liquidity drop'?Math.min(studyMs,60000):studyMs),tries:0,mode:c.mode});if(LN.queue.length>100)LN.queue.shift();saveLearned()}
   const t=V.tok[p.mint];if(t)t.hist=p.hist;V.cash+=got;marked=0;V.chip='TRADE CLOSED · '+p.sym;V.vd=`${p.sym} sold (${shownWhy(why)}) → ${pnl>=0?'+':''}${sol(pnl)}`;saveView(true);
-  log(`SOLD ${p.sym} (${why}) · result ${sol(pnl)} · today ${sol(S.dayPnl)}`)}
+  log(`SOLD ${p.sym} (${why}) · result ${sol(pnl)} · today ${sol(S.dayPnl)}`);
+  tell({type:'sell',sym:p.sym,mint:p.mint,cost:p.cost,got,pnl,why:shownWhy(why),dur:x.dur,day:S.dayPnl,real:c.real})}
  /* the file keeps the last 500 trades; with Supabase the last 200, plus any not saved there yet (at most 1000) */
  const tradeId=x=>`${c.slot}-${S.run}-${x.at.toString(36)}-${String(x.mint).slice(0,8)}`;
  function trimClosed(){const k=S.closed;if(!store){k.length=Math.min(k.length,500);return}
@@ -176,7 +179,8 @@ function createTrader({c,api,feeds,dir,store=null,now=Date.now,log=console.log,p
   return{date,from:'file',trades:local,missing:Math.max(0,n-local.length)}}
  function open(x,qty,cost){S.pos.push({sym:x.sym,mint:x.mint,qty:String(qty),spent:x.spent,cost,value:x.value,peak:x.value,t0:x.t0,quotedAt:now(),fails:0,hist:[1],feat:x.feat});S.pending=null;S.buys++;save();
   V.cash-=cost;marked=0;V.chip='ENTERED · '+x.sym;V.vd=`${x.sym} bought for ${sol(cost)}`;V.chips.forEach(k=>{if(k.id===x.mint){k.ok=true;k.txt='entered'}});
-  log(`BOUGHT ${x.sym} for ${sol(cost)} (fees included)`)}
+  log(`BOUGHT ${x.sym} for ${sol(cost)} (fees included)`);
+  tell({type:'buy',sym:x.sym,mint:x.mint,cost,real:c.real})}
 
  /* settle the one transaction in flight by looking at the chain, never by assuming */
  async function settle(res){const x=S.pending;if(!x)return;
@@ -391,13 +395,13 @@ async function main(){
  const t=await launch(c,api,{log:m=>console.log(new Date().toISOString().slice(11,19),m)});await t.done}
 
 /* checks, one-copy lock, then the endless loop. Used by this file and by runner.js */
-async function launch(c,api,{log,control}){
+async function launch(c,api,{log,control,onTrade}){
  need(c,['jupKey']);
  if(c.real)await checkAccess(c,api);
  const lock=path.join(__dirname,`trader-${c.slot}.lock`),pid=+(fs.existsSync(lock)&&fs.readFileSync(lock,'utf8'));
  if(pid&&pid!==process.pid){let alive=true;try{process.kill(pid,0)}catch(e){alive=e.code==='EPERM'}if(alive)throw new Error(`Another trader seems to be running (process ${pid}). If not, delete ${path.basename(lock)}.`)}
  fs.writeFileSync(lock,String(process.pid));process.on('exit',()=>{try{fs.unlinkSync(lock)}catch(e){}});if(!control)for(const s of['SIGINT','SIGTERM'])process.on(s,()=>process.exit(0));
- const trader=createTrader({c,api,feeds:require('./feeds.js'),dir:__dirname,store:require('./store.js').fromEnv(process.env),log,control});
+ const trader=createTrader({c,api,feeds:require('./feeds.js'),dir:__dirname,store:require('./store.js').fromEnv(process.env),log,control,onTrade});
  log(c.real?'*** REAL TRADING: this spends real money ***':'PRACTICE: real market quotes, no money is spent');
  log(describe(trader.rules())+(c.real?'':` · practice account ${sol(trader.state().start+trader.state().total)}`));
  let quit=false;
