@@ -37,6 +37,22 @@ Wallets only work over `https://`, and some hosts do not let web visitors reach 
 
 `TUNNEL=cloudflare` still works too: a Cloudflare "quick tunnel" with no account, but its address changes at every restart and Cloudflare means it for testing.
 
+## Notifications on your phone
+The server can send a notification to your phone, like any other app, when a bot buys or sells, also while the dashboard is closed. Example: **Sold BONK +12.3%** · *+0.00615 SOL (take profit) · today +0.0123 SOL · Sandbox 1 · practice*.
+
+**iPhone / iPad** (iOS 16.4 or newer):
+1. In Safari, open your **https** address (the ngrok one). Notifications do not work on `http://IP:PORT`.
+2. If you added the dashboard to your home screen before this update, remove that icon first.
+3. Tap **Share → Add to Home Screen**, then open **Agent Desk** from the home screen.
+4. Tap the **bell** at the top, then **Turn on**, and allow notifications. A first message arrives straight away.
+
+**Android / computer:** open the https address in Chrome, Edge or Firefox, tap the bell, **Turn on**.
+
+- Turn it on once on every device you want messages on. **Only trades with real money** stops the practice sandboxes from messaging that device.
+- No account or extra service is needed. Your server sends the messages through Apple's or Google's push service. They are encrypted for your device, so those services cannot read them.
+- The server keeps its notification keys in `push-keys.json` and the devices in `push-subs.json`. Keep both when updating. If `push-keys.json` is lost, turn notifications on again on each device.
+- Nothing arrives? Check that the server is running, then use **Send a test** under the bell. On an iPhone also check **Settings → Notifications → Agent Desk**, and Focus modes.
+
 ## Journal
 The **Journal** tab (top right, next to Dashboard) shows a calendar with the result of every day: P&L, number of trades and win rate, with week totals. Click a day to see its trades. Below the calendar are this month's numbers and all-time stats: total result, win rate, profit factor, green days, day streak, drawdown by day, a running total and the result per weekday.
 
@@ -143,6 +159,8 @@ A Vercel deployment (Framework Preset **Other**) only shows the dashboard and th
 | `journal.js` | Day totals for the Journal tab |
 | `store.js` | Optional: saves trades in Supabase |
 | `tunnel.js` | Optional https address: a fixed one through ngrok, or Cloudflare's quick tunnel |
+| `push.js` | Phone notifications for buys and sells (Web Push) |
+| `public/sw.js` | Shows those notifications on your device |
 | `public/index.html` | The dashboard |
 
 The only place for the bot wallet's private key is `.env` on your server (see REAL_TRADING.md). Never put a wallet private key, an app secret or `.env` in this repo, in the page, or in public environment variables.

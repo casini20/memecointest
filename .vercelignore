@@ -5,3 +5,4 @@ wallet.js
 package.json
 journal.js
 store.js
+push.js
